@@ -1,0 +1,17 @@
+.build_cli_package
+.comp4040_proj
+vnstock-cli-installer.run
+
+*.log
+__pycache__
+.claude
+
+agent_guide
+.DS_Store
+
+*.parquet
+*.csv
+
+_SCHEMA_VERSION
+
+__init__.py

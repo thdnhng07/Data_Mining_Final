@@ -1,0 +1,28 @@
+# --- Core ---
+requests>=2.31.0
+urllib3>=2.0.0
+beautifulsoup4>=4.12.0
+lxml>=5.0.0
+python-dateutil>=2.9.0
+pandas>=2.2.0
+pyarrow>=16.0.0
+
+# --- Technical Analysis (TA_pipeline) ---
+ta
+vnstock
+
+# --- NLP / Sentiment (NLP pipeline) ---
+torch
+transformers
+
+# --- Web Scraper optional backend ---
+# vnstock-news is used by Web_Scrape crawlers; the pipeline falls back to
+# hardcoded URLs when this package is absent, so it is not strictly required.
+# vnstock-news
+
+# --- Optional: BERTopic topic modelling (requires --enable-topics) ---
+bertopic
+sentence-transformers
+umap-learn
+hdbscan
+scikit-learn

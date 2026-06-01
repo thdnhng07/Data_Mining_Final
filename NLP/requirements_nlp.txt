@@ -1,0 +1,8 @@
+pandas
+pyarrow
+numpy
+transformers
+torch
+jupyter
+sentencepiece
+pyvi 
