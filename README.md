@@ -36,20 +36,3 @@ If the `vnstock-installer` doesn't work then use thì command:
 ```bash
 python -m vnstock_installer
 ```
-
-# TA Pipeline — Technical Analysis Feature Generation
-
-## Overview
-This pipeline fetches historical stock OHLCV data from VNStock and generates technical analysis indicators used for the prediction model stage of the project.
-
-Generated features include:
-- RSI (Relative Strength Index)
-- MACD
-- Bollinger Bands
-- OBV (On-Balance Volume)
-- Lagged Returns
-
-The final output is exported as:
-
-```text
-ta_features.csv
