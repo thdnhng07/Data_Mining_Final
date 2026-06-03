@@ -35,7 +35,7 @@ PHOBERT_DEVICE = "cpu"
 SENTIMENT_LABELS = ["negative", "neutral", "positive"]
 
 # Weight configuration
-RECENCY_DECAY_TAU_DAYS = 3.0
+RECENCY_DECAY_TAU_DAYS = float("inf")  # no time-decay for historical feature building
 DEFAULT_SOURCE_CREDIBILITY = 1.0
 
 # Keyword extraction configuration

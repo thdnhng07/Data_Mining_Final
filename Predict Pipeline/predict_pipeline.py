@@ -115,6 +115,21 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--output", default=str(OUTPUT_DIR), help="Directory for metrics and predictions.")
     parser.add_argument("--model", choices=["logistic", "tree", "xgboost"], default="tree")
     parser.add_argument("--threshold", type=float, default=DEFAULT_THRESHOLD)
+    parser.add_argument(
+        "--calibrate-threshold",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Tune the decision threshold on the validation split (leak-free). "
+             "Use --no-calibrate-threshold to keep the fixed --threshold value.",
+    )
+    parser.add_argument(
+        "--calibrate-metric",
+        choices=["balanced_accuracy", "f1"],
+        default="balanced_accuracy",
+        help="Metric maximized when calibrating the threshold. balanced_accuracy "
+             "resists the all-positive degenerate solution on weak classifiers; "
+             "f1 tends to collapse to it.",
+    )
     parser.add_argument("--seed", type=int, default=SEED)
     parser.add_argument("--n-splits", type=int, default=N_SPLITS)
     parser.add_argument("--embargo-days", type=int, default=EMBARGO_DAYS)
@@ -344,7 +359,9 @@ def score_predictions(y_true: pd.Series, proba: np.ndarray, threshold: float) ->
 def predict_proba(model: Any, X: pd.DataFrame) -> np.ndarray:
     if hasattr(model, "predict_proba"):
         return model.predict_proba(X)[:, 1]
-    return model.decision_function(X)
+    raise TypeError(
+        f"Model {type(model).__name__} lacks predict_proba; cannot produce probabilities."
+    )
 
 
 def evaluate_fold(
@@ -430,6 +447,42 @@ def heldout_test(
     return metrics, predictions, model
 
 
+def best_threshold_on_val(
+    df: pd.DataFrame,
+    features: list[str],
+    holdout: dict[str, np.ndarray],
+    args: argparse.Namespace,
+) -> float:
+    """
+    Pick the decision threshold that maximizes F1 on the validation split, using a
+    model trained on train-only. Leak-free: the held-out test set is never consulted
+    for threshold selection. Empty-feature configs (DummyClassifier) keep 0.5.
+    """
+    if not features:
+        return args.threshold
+
+    train_idx = rows_for_dates(df, holdout["train"])
+    val_idx = rows_for_dates(df, holdout["val"])
+    y_train = df.iloc[train_idx][TARGET_COL]
+
+    model = make_model(df, features, args.model, args.seed, y_train)
+    model.fit(df.iloc[train_idx][features], y_train)
+    val_proba = predict_proba(model, df.iloc[val_idx][features])
+    y_val = df.iloc[val_idx][TARGET_COL]
+
+    if args.calibrate_metric == "f1":
+        score_fn = lambda yt, yp: f1_score(yt, yp, zero_division=0)
+    else:  # balanced_accuracy
+        score_fn = balanced_accuracy_score
+
+    best_t, best_s = 0.5, -1.0
+    for t in np.linspace(0.30, 0.70, 41):
+        score = score_fn(y_val, (val_proba >= t).astype(int))
+        if score > best_s:
+            best_s, best_t = score, float(t)
+    return best_t
+
+
 def save_json(path: Path, data: dict[str, Any]) -> None:
     path.write_text(json.dumps(data, indent=2, default=str), encoding="utf-8")
 
@@ -458,6 +511,11 @@ def main() -> None:
     best_config = choose_best_config(ablation)
     log.info("Best validation config: %s", best_config)
 
+    if args.calibrate_threshold:
+        chosen = best_threshold_on_val(df, configs[best_config], holdout, args)
+        log.info("Calibrated threshold on validation: %.3f (was %.3f)", chosen, args.threshold)
+        args.threshold = chosen
+
     test_metrics, predictions, model = heldout_test(df, configs[best_config], holdout, args)
     predictions_path = output_dir / "predictions_test.csv"
     predictions.to_csv(predictions_path, index=False)
@@ -471,6 +529,8 @@ def main() -> None:
         "model": args.model,
         "best_config": best_config,
         "threshold": args.threshold,
+        "threshold_calibrated": bool(args.calibrate_threshold),
+        "calibrate_metric": args.calibrate_metric if args.calibrate_threshold else None,
         "seed": args.seed,
         "n_rows": int(len(df)),
         "n_dates": int(len(dates)),

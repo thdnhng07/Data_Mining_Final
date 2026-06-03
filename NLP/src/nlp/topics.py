@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from pathlib import Path
 
 import pandas as pd
+
+logger = logging.getLogger(__name__)
 
 from .config import (
     TOPIC_EMBEDDING_MODEL_NAME,
@@ -188,8 +191,8 @@ class BERTopicModeler:
                 if reduced_topics is not None:
                     topics = reduced_topics
                     self.model.update_topics(texts, topics=topics)
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning("BERTopic outlier reduction failed; keeping raw topics: %s", exc)
 
         topic_keywords_map = self._build_topic_keywords_map(topics)
         topic_names = self._build_topic_name_map(topic_keywords_map)
