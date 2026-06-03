@@ -1,0 +1,509 @@
+"""
+Stage 5 - Prediction Model.
+
+This stage consumes the feature matrix produced by Stage 4, or the Hugging Face
+dataset mirror, then evaluates next-day UP/DOWN classifiers with leakage-safe
+date-grouped splits.
+
+Examples:
+    python "Predict Pipeline/predict_pipeline.py"
+    python "Predict Pipeline/predict_pipeline.py" --source hf --model tree
+    python "Predict Pipeline/predict_pipeline.py" --matrix data/feature_matrix/feature_matrix.csv
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import joblib
+import numpy as np
+import pandas as pd
+from sklearn.compose import ColumnTransformer
+from sklearn.dummy import DummyClassifier
+from sklearn.ensemble import HistGradientBoostingClassifier
+from sklearn.impute import SimpleImputer
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import (
+    accuracy_score,
+    balanced_accuracy_score,
+    confusion_matrix,
+    f1_score,
+    precision_score,
+    recall_score,
+    roc_auc_score,
+)
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import OneHotEncoder, StandardScaler
+
+try:
+    from datasets import DatasetDict, load_dataset
+except ImportError:  # pragma: no cover - handled by CLI error message.
+    DatasetDict = None
+    load_dataset = None
+
+try:
+    from huggingface_hub import hf_hub_download
+except ImportError:  # installed with datasets in normal environments.
+    hf_hub_download = None
+
+try:
+    from config import (
+        ABLATION_BLOCKS,
+        DATASET_ID,
+        DATE_COL,
+        DEFAULT_THRESHOLD,
+        EMBARGO_DAYS,
+        FEATURE_MATRIX_CSV,
+        FEATURE_MATRIX_PARQUET,
+        N_SPLITS,
+        OUTPUT_DIR,
+        RAW_PRICE_COLS,
+        SEED,
+        SYMBOL_COL,
+        TARGET_COL,
+        TEST_FRAC,
+        VAL_FRAC,
+    )
+except ImportError:
+    from predict_config import (  # type: ignore
+        ABLATION_BLOCKS,
+        DATASET_ID,
+        DATE_COL,
+        DEFAULT_THRESHOLD,
+        EMBARGO_DAYS,
+        FEATURE_MATRIX_CSV,
+        FEATURE_MATRIX_PARQUET,
+        N_SPLITS,
+        OUTPUT_DIR,
+        RAW_PRICE_COLS,
+        SEED,
+        SYMBOL_COL,
+        TARGET_COL,
+        TEST_FRAC,
+        VAL_FRAC,
+    )
+
+
+logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
+log = logging.getLogger("predict_pipeline")
+
+
+@dataclass(frozen=True)
+class DateSplit:
+    name: str
+    train_dates: np.ndarray
+    test_dates: np.ndarray
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Train and evaluate the Stage 5 prediction model.",
+        formatter_class=argparse.RawTextHelpFormatter,
+    )
+    parser.add_argument(
+        "--source",
+        choices=["auto", "local", "hf"],
+        default="auto",
+        help="auto uses local feature_matrix first, then Hugging Face.",
+    )
+    parser.add_argument("--matrix", default=None, help="Optional path to feature_matrix parquet/csv.")
+    parser.add_argument("--output", default=str(OUTPUT_DIR), help="Directory for metrics and predictions.")
+    parser.add_argument("--model", choices=["logistic", "tree", "xgboost"], default="tree")
+    parser.add_argument("--threshold", type=float, default=DEFAULT_THRESHOLD)
+    parser.add_argument("--seed", type=int, default=SEED)
+    parser.add_argument("--n-splits", type=int, default=N_SPLITS)
+    parser.add_argument("--embargo-days", type=int, default=EMBARGO_DAYS)
+    return parser.parse_args()
+
+
+def normalize_columns(df: pd.DataFrame) -> pd.DataFrame:
+    out = df.copy()
+    out.columns = (
+        out.columns.astype(str)
+        .str.strip()
+        .str.lower()
+        .str.replace(" ", "_", regex=False)
+        .str.replace("-", "_", regex=False)
+    )
+    return out
+
+
+def load_local_matrix(path: Path | None) -> pd.DataFrame | None:
+    candidates = [path] if path else [FEATURE_MATRIX_PARQUET, FEATURE_MATRIX_CSV]
+    for candidate in candidates:
+        if candidate is None or not Path(candidate).exists():
+            continue
+        candidate = Path(candidate)
+        log.info("Loading local feature matrix: %s", candidate)
+        if candidate.suffix.lower() == ".parquet":
+            return pd.read_parquet(candidate)
+        return pd.read_csv(candidate)
+    return None
+
+
+def load_hf_matrix() -> pd.DataFrame:
+    if hf_hub_download is None and load_dataset is None:
+        raise RuntimeError("Missing dependency: pip install datasets")
+
+    hf_files = [
+        "data/feature_matrix/feature_matrix.parquet",
+        "data/feature_matrix/feature_matrix.csv",
+        "feature_matrix.parquet",
+        "feature_matrix.csv",
+    ]
+    if hf_hub_download is not None:
+        for filename in hf_files:
+            try:
+                log.info("Downloading Hugging Face file: %s/%s", DATASET_ID, filename)
+                path = Path(hf_hub_download(repo_id=DATASET_ID, filename=filename, repo_type="dataset"))
+                if path.suffix.lower() == ".parquet":
+                    return pd.read_parquet(path)
+                return pd.read_csv(path)
+            except Exception as exc:
+                log.debug("Could not load %s: %s", filename, exc)
+
+    log.info("Falling back to load_dataset with explicit feature-matrix data_files.")
+    ds = load_dataset(
+        "parquet",
+        data_files={"train": f"hf://datasets/{DATASET_ID}/data/feature_matrix/feature_matrix.parquet"},
+    )
+    if DatasetDict is not None and isinstance(ds, DatasetDict):
+        split_name = "train" if "train" in ds else next(iter(ds.keys()))
+        log.info("Using dataset split: %s", split_name)
+        return ds[split_name].to_pandas()
+    return ds.to_pandas()
+
+
+def load_matrix(args: argparse.Namespace) -> pd.DataFrame:
+    matrix_path = Path(args.matrix) if args.matrix else None
+    df = None if args.source == "hf" else load_local_matrix(matrix_path)
+    if df is None:
+        if args.source == "local":
+            raise FileNotFoundError("No local feature matrix found.")
+        df = load_hf_matrix()
+
+    df = normalize_columns(df)
+    if DATE_COL not in df.columns or TARGET_COL not in df.columns:
+        raise ValueError(f"Expected columns '{DATE_COL}' and '{TARGET_COL}' in feature matrix.")
+
+    df[DATE_COL] = pd.to_datetime(df[DATE_COL], errors="coerce")
+    sort_cols = [DATE_COL] + ([SYMBOL_COL] if SYMBOL_COL in df.columns else [])
+    df = df.dropna(subset=[DATE_COL, TARGET_COL]).sort_values(sort_cols).reset_index(drop=True)
+    df[TARGET_COL] = df[TARGET_COL].astype(int)
+    log.info("Matrix loaded: %s rows, %s columns", f"{len(df):,}", len(df.columns))
+    log.info("Date range: %s -> %s", df[DATE_COL].min().date(), df[DATE_COL].max().date())
+    log.info("target_up rate: %.3f", df[TARGET_COL].mean())
+    return df
+
+
+def available_features(df: pd.DataFrame, requested: list[str]) -> tuple[list[str], list[str]]:
+    blocked = {TARGET_COL, DATE_COL, SYMBOL_COL, *RAW_PRICE_COLS}
+    present = [col for col in requested if col in df.columns and col not in blocked]
+    missing = [col for col in requested if col not in df.columns]
+    return present, missing
+
+
+def config_features(df: pd.DataFrame) -> dict[str, list[str]]:
+    configs: dict[str, list[str]] = {}
+    for name, requested in ABLATION_BLOCKS.items():
+        present, missing = available_features(df, requested)
+        configs[name] = present
+        if missing:
+            log.warning("%s missing columns: %s", name, missing)
+    return configs
+
+
+def holdout_date_splits(dates: np.ndarray, embargo_days: int) -> dict[str, np.ndarray]:
+    n_dates = len(dates)
+    test_n = max(1, int(round(n_dates * TEST_FRAC)))
+    val_n = max(1, int(round(n_dates * VAL_FRAC)))
+
+    test_start = n_dates - test_n
+    val_end = max(0, test_start - embargo_days)
+    val_start = max(0, val_end - val_n)
+    train_end = max(0, val_start - embargo_days)
+
+    return {
+        "train": dates[:train_end],
+        "val": dates[val_start:val_end],
+        "test": dates[test_start:],
+    }
+
+
+def walk_forward_splits(dates: np.ndarray, n_splits: int, embargo_days: int) -> list[DateSplit]:
+    if len(dates) < n_splits + embargo_days + 2:
+        raise ValueError("Not enough unique dates for walk-forward validation.")
+
+    fold_test_n = max(1, len(dates) // (n_splits + 2))
+    splits = []
+    for i in range(n_splits):
+        test_start = len(dates) - fold_test_n * (n_splits - i)
+        train_end = max(0, test_start - embargo_days)
+        test_end = min(len(dates), test_start + fold_test_n)
+        train_dates = dates[:train_end]
+        test_dates = dates[test_start:test_end]
+        if len(train_dates) and len(test_dates):
+            splits.append(DateSplit(f"fold_{i + 1}", train_dates, test_dates))
+    return splits
+
+
+def rows_for_dates(df: pd.DataFrame, dates: np.ndarray) -> np.ndarray:
+    return np.flatnonzero(df[DATE_COL].isin(dates).to_numpy())
+
+
+def make_preprocessor(df: pd.DataFrame, features: list[str], scale_numeric: bool) -> ColumnTransformer:
+    categorical = [col for col in features if df[col].dtype == "object" or str(df[col].dtype) == "category"]
+    numeric = [col for col in features if col not in categorical]
+
+    numeric_steps: list[tuple[str, Any]] = [("imputer", SimpleImputer(strategy="median"))]
+    if scale_numeric:
+        numeric_steps.append(("scaler", StandardScaler()))
+
+    try:
+        encoder = OneHotEncoder(handle_unknown="ignore", sparse_output=False)
+    except TypeError:  # scikit-learn < 1.2
+        encoder = OneHotEncoder(handle_unknown="ignore", sparse=False)
+
+    return ColumnTransformer(
+        transformers=[
+            ("numeric", Pipeline(numeric_steps), numeric),
+            ("categorical", encoder, categorical),
+        ],
+        remainder="drop",
+        sparse_threshold=0.0,
+    )
+
+
+def make_estimator(model_name: str, seed: int, y_train: pd.Series):
+    if model_name == "logistic":
+        return LogisticRegression(max_iter=2000, class_weight="balanced", random_state=seed)
+
+    if model_name == "xgboost":
+        try:
+            from xgboost import XGBClassifier
+        except ImportError as exc:
+            raise RuntimeError("Missing dependency: pip install xgboost") from exc
+
+        neg = max(1, int((y_train == 0).sum()))
+        pos = max(1, int((y_train == 1).sum()))
+        return XGBClassifier(
+            n_estimators=350,
+            max_depth=3,
+            learning_rate=0.03,
+            subsample=0.75,
+            colsample_bytree=0.75,
+            reg_lambda=5.0,
+            objective="binary:logistic",
+            eval_metric="logloss",
+            tree_method="hist",
+            scale_pos_weight=neg / pos,
+            random_state=seed,
+        )
+
+    return HistGradientBoostingClassifier(
+        max_iter=300,
+        learning_rate=0.03,
+        max_leaf_nodes=15,
+        l2_regularization=1.0,
+        random_state=seed,
+    )
+
+
+def make_model(df: pd.DataFrame, features: list[str], model_name: str, seed: int, y_train: pd.Series):
+    if not features:
+        return DummyClassifier(strategy="most_frequent")
+
+    estimator = make_estimator(model_name, seed, y_train)
+    return Pipeline(
+        steps=[
+            ("prep", make_preprocessor(df, features, scale_numeric=model_name == "logistic")),
+            ("model", estimator),
+        ]
+    )
+
+
+def score_predictions(y_true: pd.Series, proba: np.ndarray, threshold: float) -> dict[str, Any]:
+    pred = (proba >= threshold).astype(int)
+    auc = roc_auc_score(y_true, proba) if y_true.nunique() == 2 else np.nan
+    return {
+        "roc_auc": float(auc),
+        "accuracy": float(accuracy_score(y_true, pred)),
+        "balanced_accuracy": float(balanced_accuracy_score(y_true, pred)),
+        "precision": float(precision_score(y_true, pred, zero_division=0)),
+        "recall": float(recall_score(y_true, pred, zero_division=0)),
+        "f1": float(f1_score(y_true, pred, zero_division=0)),
+        "confusion_matrix": confusion_matrix(y_true, pred, labels=[0, 1]).tolist(),
+    }
+
+
+def predict_proba(model: Any, X: pd.DataFrame) -> np.ndarray:
+    if hasattr(model, "predict_proba"):
+        return model.predict_proba(X)[:, 1]
+    return model.decision_function(X)
+
+
+def evaluate_fold(
+    df: pd.DataFrame,
+    train_idx: np.ndarray,
+    test_idx: np.ndarray,
+    features: list[str],
+    model_name: str,
+    seed: int,
+    threshold: float,
+) -> tuple[dict[str, Any], Any, np.ndarray]:
+    X_train = df.iloc[train_idx][features] if features else df.iloc[train_idx][[DATE_COL]]
+    X_test = df.iloc[test_idx][features] if features else df.iloc[test_idx][[DATE_COL]]
+    y_train = df.iloc[train_idx][TARGET_COL]
+    y_test = df.iloc[test_idx][TARGET_COL]
+
+    model = make_model(df, features, model_name, seed, y_train)
+    model.fit(X_train, y_train)
+    proba = predict_proba(model, X_test)
+    return score_predictions(y_test, proba, threshold), model, proba
+
+
+def run_ablation(
+    df: pd.DataFrame,
+    configs: dict[str, list[str]],
+    cv_splits: list[DateSplit],
+    args: argparse.Namespace,
+) -> pd.DataFrame:
+    rows = []
+    for config_name, features in configs.items():
+        fold_scores = []
+        for split in cv_splits:
+            train_idx = rows_for_dates(df, split.train_dates)
+            test_idx = rows_for_dates(df, split.test_dates)
+            metrics, _, _ = evaluate_fold(
+                df, train_idx, test_idx, features, args.model, args.seed, args.threshold
+            )
+            fold_scores.append(metrics)
+            rows.append(
+                {
+                    "config": config_name,
+                    "fold": split.name,
+                    "n_features": len(features),
+                    **{k: v for k, v in metrics.items() if k != "confusion_matrix"},
+                }
+            )
+
+        auc_values = [score["roc_auc"] for score in fold_scores]
+        log.info(
+            "%-24s ROC-AUC = %.3f +/- %.3f",
+            config_name,
+            float(np.nanmean(auc_values)),
+            float(np.nanstd(auc_values)),
+        )
+    return pd.DataFrame(rows)
+
+
+def choose_best_config(ablation: pd.DataFrame) -> str:
+    means = ablation.groupby("config", sort=False)["roc_auc"].mean()
+    return str(means.idxmax())
+
+
+def heldout_test(
+    df: pd.DataFrame,
+    features: list[str],
+    holdout: dict[str, np.ndarray],
+    args: argparse.Namespace,
+) -> tuple[dict[str, Any], pd.DataFrame, Any]:
+    train_dates = np.concatenate([holdout["train"], holdout["val"]])
+    train_idx = rows_for_dates(df, train_dates)
+    test_idx = rows_for_dates(df, holdout["test"])
+
+    metrics, model, proba = evaluate_fold(
+        df, train_idx, test_idx, features, args.model, args.seed, args.threshold
+    )
+
+    pred = (proba >= args.threshold).astype(int)
+    id_cols = [col for col in [SYMBOL_COL, DATE_COL] if col in df.columns]
+    predictions = df.iloc[test_idx][id_cols + [TARGET_COL]].copy()
+    predictions["proba_up"] = proba
+    predictions["pred_up"] = pred
+    predictions["correct"] = predictions["pred_up"].eq(predictions[TARGET_COL])
+    return metrics, predictions, model
+
+
+def save_json(path: Path, data: dict[str, Any]) -> None:
+    path.write_text(json.dumps(data, indent=2, default=str), encoding="utf-8")
+
+
+def main() -> None:
+    args = parse_args()
+    output_dir = Path(args.output)
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    df = load_matrix(args)
+    configs = config_features(df)
+
+    dates = np.array(sorted(df[DATE_COL].dropna().unique()))
+    holdout = holdout_date_splits(dates, args.embargo_days)
+    cv_dates = np.concatenate([holdout["train"], holdout["val"]])
+    cv_splits = walk_forward_splits(cv_dates, args.n_splits, args.embargo_days)
+
+    log.info("Holdout train dates: %s -> %s", holdout["train"][0], holdout["train"][-1])
+    log.info("Holdout val dates:   %s -> %s", holdout["val"][0], holdout["val"][-1])
+    log.info("Holdout test dates:  %s -> %s", holdout["test"][0], holdout["test"][-1])
+
+    ablation = run_ablation(df, configs, cv_splits, args)
+    ablation_path = output_dir / "ablation.csv"
+    ablation.to_csv(ablation_path, index=False)
+
+    best_config = choose_best_config(ablation)
+    log.info("Best validation config: %s", best_config)
+
+    test_metrics, predictions, model = heldout_test(df, configs[best_config], holdout, args)
+    predictions_path = output_dir / "predictions_test.csv"
+    predictions.to_csv(predictions_path, index=False)
+    try:
+        predictions.to_parquet(output_dir / "predictions_test.parquet", index=False)
+    except Exception as exc:
+        log.warning("Could not write parquet predictions: %s", exc)
+
+    metrics_payload = {
+        "dataset_id": DATASET_ID,
+        "model": args.model,
+        "best_config": best_config,
+        "threshold": args.threshold,
+        "seed": args.seed,
+        "n_rows": int(len(df)),
+        "n_dates": int(len(dates)),
+        "date_range": [str(dates[0]), str(dates[-1])],
+        "holdout": {k: [str(v[0]), str(v[-1]), int(len(v))] for k, v in holdout.items()},
+        "test_metrics": test_metrics,
+    }
+    save_json(output_dir / "metrics.json", metrics_payload)
+    joblib.dump(model, output_dir / f"model_{best_config.lower().replace(' ', '_').replace('+', 'plus')}.joblib")
+
+    print("\n=== Stage 5 Ablation ===")
+    summary = (
+        ablation.groupby("config", sort=False)
+        .agg(
+            n_features=("n_features", "max"),
+            roc_auc_mean=("roc_auc", "mean"),
+            roc_auc_std=("roc_auc", "std"),
+            accuracy_mean=("accuracy", "mean"),
+            f1_mean=("f1", "mean"),
+        )
+        .reset_index()
+    )
+    print(summary.to_string(index=False, float_format=lambda x: f"{x:.3f}"))
+
+    print("\n=== Held-out Test ===")
+    print(json.dumps(test_metrics, indent=2))
+    print(f"\nSaved: {ablation_path}")
+    print(f"Saved: {predictions_path}")
+    print(f"Saved: {output_dir / 'metrics.json'}")
+
+    if test_metrics["accuracy"] > 0.60 or test_metrics["roc_auc"] > 0.65:
+        print("\nLeakage audit warning: unusually high test score. Re-check split, target, and raw-price leakage.")
+
+
+if __name__ == "__main__":
+    main()
