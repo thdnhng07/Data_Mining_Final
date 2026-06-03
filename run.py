@@ -1,498 +1,330 @@
-# import requests
-# from bs4 import BeautifulSoup
-
-# url = "https://cafef.vn/du-lieu/hose/vic-tin-tuc.chn"
-# headers = {"User-Agent": "Mozilla/5.0"}
-
-# resp = requests.get(url, headers=headers)
-
-# print(f"Status code: {resp.status_code}")
-# print(f"Final URL: {resp.url}")
-# print(f"Content length: {len(resp.text)}")
-# print(f"First 500 chars of HTML:\n{resp.text[:500]}")
-
-# import requests
-# from bs4 import BeautifulSoup
-
-# url = "https://cafef.vn/du-lieu/hose/vic-tin-tuc.chn"
-# headers = {"User-Agent": "Mozilla/5.0"}
-# soup = BeautifulSoup(requests.get(url, headers=headers).text, "html.parser")
-
-# # 1. Find ALL links and filter for article-looking ones
-# all_links = soup.find_all("a", href=True)
-# print(f"Total links on page: {len(all_links)}")
-
-# # Filter for links that look like articles (long hrefs, not nav)
-# article_links = [a for a in all_links if len(a.get("href", "")) > 20 
-#                  and a.get_text(strip=True)
-#                  and "cafef" not in a.get("href","")[:10]]
-# print(f"\nArticle-looking links (first 10):")
-# for a in article_links[:10]:
-#     print(f"  href: {a['href'][:80]}")
-#     print(f"  text: {a.get_text(strip=True)[:60]}")
-#     print(f"  parent tag: <{a.parent.name} class='{a.parent.get('class', '')}'>")
-#     print()
-
-# # 2. Find what container elements exist — brute force
-# print("=== CONTAINER CANDIDATES ===")
-# for tag in soup.find_all(True):
-#     classes = " ".join(tag.get("class", []))
-#     if any(kw in classes.lower() for kw in ["news", "list", "item", "article", "post", "tin"]):
-#         children_with_links = tag.find_all("a", href=True)
-#         if len(children_with_links) > 2:
-#             print(f"<{tag.name} class='{classes}'> — {len(children_with_links)} links inside")
-
-# import requests
-# from bs4 import BeautifulSoup
-
-# url = "https://cafef.vn/du-lieu/hose/vic-tin-tuc.chn"
-# soup = BeautifulSoup(requests.get(url, headers={"User-Agent": "Mozilla/5.0"}).text, "html.parser")
-
-# # Inspect the actual structure of company-news-item
-# items = soup.select("div.company-news-item")
-# print(f"Total items: {len(items)}")
-# print()
-
-# for i, item in enumerate(items):
-#     print(f"=== Item {i+1} ===")
-#     print(item.prettify()[:800])
-#     print()
-
-# # Also check if there's a pagination element
-# print("=== PAGINATION ===")
-# for tag in soup.find_all(True):
-#     classes = " ".join(tag.get("class", []))
-#     if any(kw in classes.lower() for kw in ["pag", "page", "next", "more", "load"]):
-#         print(f"<{tag.name} class='{classes}'> text='{tag.get_text(strip=True)[:50]}'")
-
-# # Check for AJAX data attributes or API hints
-# print("\n=== SCRIPT TAGS WITH API HINTS ===")
-# for script in soup.find_all("script"):
-#     text = script.string or ""
-#     if any(kw in text for kw in ["ajax", "api", "fetch", "loadmore", "page", "tin-tuc"]):
-#         print(text[:400])
-#         print("---")
-
-
-
-# import requests
-# import json
-
-# BASE = "https://cafef.vn/du-lieu/Ajax/PageNew/News.ashx"
-# headers = {"User-Agent": "Mozilla/5.0", "Referer": "https://cafef.vn/"}
-
-# # Test different param combinations
-# tests = [
-#     {"symbol": "vic", "NewsType": 0, "pageIndex": 1, "pageSize": 20},
-#     {"symbol": "vic", "NewsType": 0, "pageIndex": 1, "pageSize": 10},
-#     {"symbol": "vic", "NewsType": 0, "page": 1, "pageSize": 20},
-#     {"symbol": "vic", "NewsType": 0},  # bare minimum
-# ]
-
-# for params in tests:
-#     resp = requests.get(BASE, params=params, headers=headers)
-#     print(f"Params: {params}")
-#     print(f"Status: {resp.status_code}")
-#     print(f"Content-Type: {resp.headers.get('Content-Type', '')}")
-#     print(f"First 400 chars: {resp.text[:400]}")
-#     print("---")
-
-# for page in range(1, 6):
-#     resp = requests.get(BASE, 
-#                         params={"symbol": "vic", "NewsType": 0, 
-#                                 "pageIndex": page, "pageSize": 20},
-#                         headers=headers)
-#     data = resp.json()
-#     print(f"Page {page}: {len(data)} items / keys: {list(data.keys()) if isinstance(data, dict) else 'list'}")
-
-# for ticker in ["VCB", "HPG", "POW", "REE"]:  # liquid + illiquid mix
-#     resp = requests.get(BASE,
-#                         params={"symbol": ticker.lower(), "NewsType": 0,
-#                                 "pageIndex": 1, "pageSize": 10},
-#                         headers=headers)
-#     try:
-#         data = resp.json()
-#         print(f"{ticker}: {len(data)} articles")
-#     except:
-#         print(f"{ticker}: not JSON — {resp.text[:100]}")
-
-
-# import requests
-
-# BASE = "https://cafef.vn/du-lieu/Ajax/PageNew/News.ashx"
-# headers = {"User-Agent": "Mozilla/5.0", "Referer": "https://cafef.vn/"}
-
-# # 1. Inspect full structure of one response
-# resp = requests.get(BASE, params={"symbol": "vic", "NewsType": 0, 
-#                                    "pageIndex": 1, "pageSize": 20},
-#                     headers=headers)
-# data = resp.json()
-
-# print(f"Success: {data['Success']}")
-# print(f"Message: {data['Message']}")
-# print(f"Articles in Data: {len(data['Data'])}")
-# print()
-
-# # Full field inspection of first article
-# if data['Data']:
-#     print("=== First article fields ===")
-#     for k, v in data['Data'][0].items():
-#         print(f"  {k}: {repr(v)[:120]}")
-
-# # 2. Test if pageIndex actually changes results
-# print("\n=== PAGINATION TEST ===")
-# page1_titles = None
-# for page in range(1, 6):
-#     resp = requests.get(BASE, params={"symbol": "vic", "NewsType": 0,
-#                                        "pageIndex": page, "pageSize": 20},
-#                         headers=headers)
-#     articles = resp.json()['Data']
-#     titles = [a.get('Title', '')[:40] for a in articles]
-    
-#     if page1_titles is None:
-#         page1_titles = titles
-    
-#     same_as_page1 = (titles == page1_titles)
-#     print(f"Page {page}: {len(articles)} articles | same as page 1: {same_as_page1}")
-#     if articles:
-#         print(f"  First: {titles[0] if titles else 'N/A'}")
-
-# # 3. Test NewsType values
-# print("\n=== NEWS TYPE TEST ===")
-# for nt in range(0, 8):
-#     resp = requests.get(BASE, params={"symbol": "vic", "NewsType": nt,
-#                                        "pageIndex": 1, "pageSize": 20},
-#                         headers=headers)
-#     try:
-#         articles = resp.json()['Data']
-#         print(f"NewsType={nt}: {len(articles)} articles")
-#     except:
-#         print(f"NewsType={nt}: failed")
-
-
-
-# import re
-# import time
-# import requests
-# from datetime import datetime, timezone, timedelta
-
-# BASE = "https://cafef.vn/du-lieu/Ajax/PageNew/News.ashx"
-# HEADERS = {"User-Agent": "Mozilla/5.0", "Referer": "https://cafef.vn/"}
-# VNT = timezone(timedelta(hours=7))
-
-
-# def parse_dotnet_date(raw: str) -> datetime | None:
-#     m = re.search(r'/Date\((\d+)\)/', raw or "")
-#     return datetime.fromtimestamp(int(m.group(1)) / 1000, tz=VNT) if m else None
-
-
-# # ── Test 1: DeployDate parser ────────────────────────────────────────────────
-# print("=" * 60)
-# print("TEST 1 — DeployDate parser")
-# print("=" * 60)
-
-# sample = '/Date(1776828600000)/'
-# parsed = parse_dotnet_date(sample)
-# print(f"Input:  {sample}")
-# print(f"Output: {parsed}")
-# print(f"Date:   {parsed.date() if parsed else 'FAILED'}")
-
-
-# # ── Test 2: NewsType overlap ─────────────────────────────────────────────────
-# print("\n" + "=" * 60)
-# print("TEST 2 — NewsType overlap vs NewsType=0")
-# print("=" * 60)
-
-# resp0 = requests.get(BASE, params={"symbol": "vic", "NewsType": 0,
-#                                     "pageIndex": 1, "pageSize": 20},
-#                      headers=HEADERS)
-# urls0 = {a["LinkDetail"] for a in resp0.json()["Data"]}
-# print(f"NewsType=0: {len(urls0)} articles (baseline)")
-
-# for nt in range(1, 8):
-#     time.sleep(1)
-#     resp = requests.get(BASE, params={"symbol": "vic", "NewsType": nt,
-#                                        "pageIndex": 1, "pageSize": 20},
-#                         headers=HEADERS)
-#     urls_nt = {a["LinkDetail"] for a in resp.json()["Data"]}
-#     overlap = len(urls0 & urls_nt)
-#     unique  = len(urls_nt - urls0)
-#     print(f"NewsType={nt}: {overlap:2d} overlap | {unique:2d} unique not in type 0")
-
-
-# # ── Test 3: Archive depth ────────────────────────────────────────────────────
-# print("\n" + "=" * 60)
-# print("TEST 3 — Archive depth (VIC, NewsType=0)")
-# print("=" * 60)
-
-# for page in range(1, 200):
-#     resp = requests.get(BASE, params={"symbol": "vic", "NewsType": 0,
-#                                        "pageIndex": page, "pageSize": 20},
-#                         headers=HEADERS)
-#     articles = resp.json().get("Data", [])
-
-#     if not articles:
-#         total = (page - 1) * 20
-#         print(f"\nArchive ends at page {page - 1}")
-#         print(f"Estimated total articles for VIC: ~{total}")
-#         break
-
-#     dates = [parse_dotnet_date(a.get("DeployDate", "")) for a in articles]
-#     dates = [d for d in dates if d is not None]
-#     oldest = min(dates).date() if dates else "unknown"
-#     newest = max(dates).date() if dates else "unknown"
-
-#     print(f"Page {page:3d}: {len(articles)} articles | {newest} → {oldest}")
-
-#     time.sleep(1)
-
-
-# import ssl
-# ssl._create_default_https_context = ssl._create_unverified_context
-
-# from vnstock import Vnstock
-
-
-# try:
-#     stock = Vnstock().stock(symbol=ticker, source="KBS")
-#     prices = stock.quote.history(start="2022-01-01", end="2026-04-24", interval="1D")
-#     print(f"{source}: SUCCESS — {len(prices)} rows")
-#     print(f"  Columns: {prices.columns.tolist()}")
-#     print(f"  First row: {prices.iloc[0].to_dict()}")
-#     break
-# except Exception as e:
-#     print(f"{source}: FAILED — {e}")
-
-# from vnstock_news.core.crawler import Crawler
-
-# # Test more specific economic URLs
-# urls_to_test = [
-#     ("vnexpress", "https://vnexpress.net/kinh-doanh"),
-#     ("vnexpress", "https://vnexpress.net/kinh-doanh/quoc-te"),
-#     ("vnexpress", "https://vnexpress.net/kinh-doanh/vi-mo"),
-# ]
-
-# for site, url in urls_to_test:
-#     crawler = Crawler(site_name=site)
-#     stubs = crawler.get_articles(sitemap_url=url, limit=5)
-#     print(f"\n{url}")
-#     for s in stubs:
-#         print(f"  {s['title'][:80]}")
-
-
-# import ssl
-# ssl._create_default_https_context = ssl._create_unverified_context
-
-# from vnstock import Vnstock
-# from scipy import stats
-
-# stock = Vnstock().stock(symbol="VNINDEX", source="KBS")
-# vnindex = stock.quote.history(start="2022-01-01", end="2026-04-24", interval="1D")
-# vnindex["return"] = vnindex["close"].pct_change()
-# vnindex["lag1"] = vnindex["return"].shift(1)
-# vnindex["lag2"] = vnindex["return"].shift(2)
-# vnindex["volatility_5d"] = vnindex["return"].rolling(5).std()
-
-# print(f"VNINDEX rows: {len(vnindex)}")
-# print(f"\n{'Feature':<20} {'ρ':>8} {'p-value':>10} {'verdict':>12}")
-# print("-" * 55)
-# for feature in ["lag1", "lag2", "volatility_5d"]:
-#     clean = vnindex[["return", feature]].dropna()
-#     rho, p = stats.spearmanr(clean[feature], clean["return"])
-#     verdict = "SIGNAL" if abs(rho) > 0.05 and p < 0.05 else "NO SIGNAL"
-#     print(f"{feature:<20} {rho:>8.3f} {p:>10.4f} {verdict:>12}")
-
-
-
-# import ssl
-# ssl._create_default_https_context = ssl._create_unverified_context
-
-# from vnstock import Vnstock
-# from scipy import stats
-# import pandas as pd
-
-# # Get foreign flow data
-# stock = Vnstock().stock(symbol="VNINDEX", source="KBS")
-# vnindex = stock.quote.history(start="2022-01-01", end="2026-04-24", interval="1D")
-# vnindex["return"] = vnindex["close"].pct_change()
-# vnindex["direction"] = (vnindex["return"] > 0).astype(int)
-# vnindex["date"] = pd.to_datetime(vnindex["time"]).dt.date
-
-# # Get foreign flow for a liquid stock as proxy
-# stock_vcb = Vnstock().stock(symbol="VCB", source="KBS")
-# vcb = stock_vcb.quote.history(start="2022-01-01", end="2026-04-24", interval="1D")
-# print(f"VCB columns: {vcb.columns.tolist()}")
-
-# # Check if foreign flow data exists anywhere
-# print("\nChecking available data sources on stock object:")
-# stock_vic = Vnstock().stock(symbol="VIC", source="KBS")
-# print(dir(stock_vic))
-
-
-
-
-# import ssl
-# ssl._create_default_https_context = ssl._create_unverified_context
-
-# from vnstock import Vnstock
-
-# stock = Vnstock().stock(symbol="VCB", source="KBS")
-
-# # Inspect trading object
-# print("trading methods:", [m for m in dir(stock.trading) if not m.startswith("_")])
-
-# # Try common method names
-# for method_name in ["foreign", "foreign_trade", "foreign_flow", "history", "buy_sell"]:
-#     if hasattr(stock.trading, method_name):
-#         try:
-#             result = getattr(stock.trading, method_name)(start="2024-01-01", end="2024-01-31")
-#             print(f"\ntrading.{method_name} succeeded:")
-#             print(f"  columns: {result.columns.tolist()}")
-#             print(f"  first row: {result.iloc[0].to_dict()}")
-#         except Exception as e:
-#             print(f"trading.{method_name} failed: {e}")
-
-
-
-
-# import feedparser
-# import ssl
-# ssl._create_default_https_context = ssl._create_unverified_context
-
-# feeds = {
-#     "vnexpress_business": "https://vnexpress.net/rss/kinh-doanh.rss",
-#     "vnexpress_world":    "https://vnexpress.net/rss/the-gioi.rss",
-#     "vneconomy":          "https://vneconomy.vn/rss/kinh-te.rss",
-#     "cafef_market":       "https://cafef.vn/rss/thi-truong-chung-khoan.rss",
-# }
-
-# for name, url in feeds.items():
-#     feed = feedparser.parse(url)
-#     print(f"\n{name}: {len(feed.entries)} articles")
-#     if feed.entries:
-#         e = feed.entries[0]
-#         print(f"  title:     {e.get('title','')[:80]}")
-#         print(f"  published: {e.get('published','')}")
-#         print(f"  keys:      {list(e.keys())}")
-
-
-
-# import ssl
-# import feedparser
-# import pandas as pd
-# from scipy import stats
-# from datetime import datetime, timezone, timedelta
-
-# ssl._create_default_https_context = ssl._create_unverified_context
-
-# VNT = timezone(timedelta(hours=7))
-
-# POSITIVE = {
-#     "tăng", "lợi nhuận", "tăng trưởng", "vượt", "kỷ lục",
-#     "mạnh", "cao", "lãi", "tốt", "phát triển", "phục hồi",
-#     "tích cực", "khởi sắc", "cải thiện", "ổn định"
-# }
-# NEGATIVE = {
-#     "giảm", "lỗ", "sụt", "rủi ro", "cảnh báo", "khó khăn",
-#     "suy giảm", "thấp", "xấu", "lo ngại", "áp lực", "bất ổn",
-#     "sụp đổ", "khủng hoảng", "trừng phạt", "xung đột"
-# }
-
-# def naive_sentiment(text: str) -> float:
-#     words = set(str(text).lower().split())
-#     pos = len(words & POSITIVE)
-#     neg = len(words & NEGATIVE)
-#     if pos + neg == 0:
-#         return 0.0
-#     return (pos - neg) / (pos + neg)
-
-# # Pull both feeds
-# feeds = {
-#     "vnexpress_business": "https://vnexpress.net/rss/kinh-doanh.rss",
-#     "vnexpress_world":    "https://vnexpress.net/rss/the-gioi.rss",
-# }
-
-# articles = []
-# for name, url in feeds.items():
-#     feed = feedparser.parse(url)
-#     for e in feed.entries:
-#         pub = datetime(*e.published_parsed[:6], tzinfo=timezone.utc).astimezone(VNT)
-#         text = e.get("title", "") + " " + e.get("summary", "")
-#         articles.append({
-#             "source": name,
-#             "title": e.get("title", ""),
-#             "published": pub,
-#             "date": pub.date(),
-#             "sentiment": naive_sentiment(text),
-#         })
-
-# df_macro = pd.DataFrame(articles)
-# print(f"Total macro articles: {len(df_macro)}")
-# print(f"Date range: {df_macro['date'].min()} → {df_macro['date'].max()}")
-# print(f"\nSample headlines:")
-# for _, row in df_macro.head(5).iterrows():
-#     print(f"  [{row['sentiment']:+.2f}] {row['title'][:70]}")
-
-# daily_macro = (
-#     df_macro.groupby("date")
-#     .agg(macro_sentiment=("sentiment", "mean"),
-#          article_count=("sentiment", "count"))
-#     .reset_index()
-# )
-# print(f"\nUnique dates with macro news: {len(daily_macro)}")
-# print(daily_macro.tail(10).to_string())
-
-
-# import requests
-
-# # CafeF macro category via the same API pattern
-# macro_urls = [
-#     "https://cafef.vn/vi-mo-dau-tu.chn",
-#     "https://cafef.vn/tai-chinh-ngan-hang.chn",
-# ]
-
-# for url in macro_urls:
-#     soup_resp = requests.get(url, headers={"User-Agent": "Mozilla/5.0"})
-#     from bs4 import BeautifulSoup
-#     soup = BeautifulSoup(soup_resp.text, "html.parser")
-    
-#     # Look for the same data-api-url pattern we found on ticker pages
-#     boxes = soup.select("[data-api-url]")
-#     print(f"\n{url}")
-#     for box in boxes:
-#         print(f"  data-api-url: {box.get('data-api-url')}")
-
-
-import requests
-from bs4 import BeautifulSoup
-
-url = "https://cafef.vn/vi-mo-dau-tu.chn"
-soup = BeautifulSoup(
-    requests.get(url, headers={"User-Agent": "Mozilla/5.0"}).text, 
-    "html.parser"
-)
-
-# Same discovery approach that found the ticker API
-print(f"Total links: {len(soup.find_all('a', href=True))}")
-
-print("\n=== CONTAINER CANDIDATES ===")
-for tag in soup.find_all(True):
-    classes = " ".join(tag.get("class", []))
-    if any(kw in classes.lower() for kw in ["news", "list", "item", "article", "post", "tin"]):
-        children = tag.find_all("a", href=True)
-        if len(children) > 2:
-            print(f"<{tag.name} class='{classes}'> — {len(children)} links")
-
-print("\n=== DATA ATTRIBUTES ===")
-for tag in soup.find_all(True):
-    for attr in tag.attrs:
-        if "api" in attr.lower() or "url" in attr.lower() or "src" in attr.lower():
-            if "cafef" in str(tag.attrs[attr]) or "ajax" in str(tag.attrs[attr]).lower():
-                print(f"<{tag.name} {attr}='{tag.attrs[attr]}'>")
-
-print("\n=== SCRIPT API HINTS ===")
-for script in soup.find_all("script"):
-    text = script.string or ""
-    if any(kw in text.lower() for kw in ["ajax", "api", "ashx", "json"]):
-        print(text[:300])
-        print("---")
+#!/usr/bin/env python3
+"""
+run.py — orchestrator for the 5-stage VN30 price-direction pipeline.
+
+Runs the whole pipeline, or any subset, in the correct order, with the correct
+working directory and paths, as a single command. Each stage is launched as a
+subprocess against its existing entry-point script — no stage module is imported
+or modified.
+
+    Stage 1  Scrape          Web_Scrape/run_backfill.py | run_incremental.py
+    Stage 2  NLP             NLP/src/run_pipeline.py
+    Stage 3  TA              TA_pipeline/ta_pipeline.py
+    Stage 4  Feature Matrix  Feature_Matrix/feature_matrix.py
+    Stage 5  Predict         Predict Pipeline/predict_pipeline.py
+
+Dependency order: 1 -> 2, 3 is independent, (2, 3) -> 4 -> 5.
+
+A bare `python run.py` is idempotent: every stage runs only if its output
+artifacts are missing. Use --force to rebuild, or --only/--from/--to/--stages to
+target a subset. See `python run.py --help` for examples.
+"""
+
+import argparse
+import shlex
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+# Every stage runs as a subprocess with cwd = project root (Stage 4 reads
+# relative paths and Stage 3's default output is cwd-relative) and with the
+# active interpreter (propagates the .comp4040_proj venv to every child).
+PROJECT_ROOT = Path(__file__).resolve().parent
+PY = sys.executable
+
+DEFAULT_START = "2025-01-01"
+DEFAULT_END = "2026-05-26"
+
+# Deleting this lets the NLP wrapper (which ignores --force) do a full rebuild.
+NLP_CHECKPOINT = PROJECT_ROOT / "data" / "nlp" / "checkpoint_articles_scored.parquet"
+
+ALL_STAGES = [1, 2, 3, 4, 5]
+STAGE_NAMES = {
+    1: "Scrape",
+    2: "NLP",
+    3: "TA",
+    4: "Feature Matrix",
+    5: "Predict",
+}
+
+# Stage N must not run until each producer here has its outputs on disk.
+DEPS = {1: [], 2: [1], 3: [], 4: [2, 3], 5: [4]}
+
+
+# ── Output sentinels: a stage is "already built" if its artifacts exist ────────
+def _has_parquet(rel_dir: str) -> bool:
+    return any((PROJECT_ROOT / rel_dir).rglob("*.parquet"))
+
+
+def _exists(rel_path: str) -> bool:
+    return (PROJECT_ROOT / rel_path).exists()
+
+
+OUTPUTS = {
+    1: lambda: _has_parquet("data/output/articles"),
+    2: lambda: _exists("data/nlp/articles_nlp.parquet"),
+    3: lambda: _exists("data/TA/ochlv.csv"),
+    4: lambda: _exists("data/feature_matrix/feature_matrix.parquet"),
+    5: lambda: _exists("data/predict/metrics.json"),
+}
+
+
+# ── Per-stage command builders (argv lists, cwd = project root) ────────────────
+def _cmd_scrape(args: argparse.Namespace) -> list[str]:
+    if args.scrape == "incremental":
+        return [PY, "Web_Scrape/run_incremental.py",
+                "--output", "data", "--state", "data/state.db"]
+    # backfill (default): requires concrete start/end; falls back to the window.
+    return [PY, "Web_Scrape/run_backfill.py",
+            "--site", *args.scrape_site,
+            "--start", args.scrape_start or args.start,
+            "--end", args.scrape_end or args.end,
+            "--output", "data"]
+
+
+def _cmd_nlp(args: argparse.Namespace) -> list[str]:
+    cmd = [PY, "NLP/src/run_pipeline.py"]
+    if args.nlp_limit is not None:
+        cmd += ["--limit", str(args.nlp_limit)]
+    if args.enable_topics:
+        cmd += ["--enable-topics"]
+    return cmd
+
+
+def _cmd_ta(args: argparse.Namespace) -> list[str]:
+    cmd = [PY, "TA_pipeline/ta_pipeline.py",
+           "--start", args.start, "--end", args.end,
+           "--output", "data/TA/ochlv.csv"]  # default would land in cwd, not data/TA
+    if args.tickers:
+        cmd += ["--tickers", *args.tickers]
+    return cmd
+
+
+def _cmd_fm(args: argparse.Namespace) -> list[str]:
+    cmd = [PY, "Feature_Matrix/feature_matrix.py", "--start", args.start, "--end", args.end]
+    if args.macro_exclude_vn30:
+        cmd += ["--macro-exclude-vn30"]
+    return cmd
+
+
+def _cmd_predict(args: argparse.Namespace) -> list[str]:
+    return [PY, "Predict Pipeline/predict_pipeline.py",
+            "--model", args.model, "--source", args.predict_source]
+
+
+BUILDERS = {1: _cmd_scrape, 2: _cmd_nlp, 3: _cmd_ta, 4: _cmd_fm, 5: _cmd_predict}
+
+
+# ── CLI ───────────────────────────────────────────────────────────────────────
+EXAMPLES = """
+examples:
+  python run.py                          # idempotent: build only what's missing
+  python run.py --dry-run                # show the plan, run nothing
+  python run.py --force                  # rebuild every stage from scratch
+  python run.py --only 5 --model xgboost # retrain just the predictor
+  python run.py --from 4                 # rebuild Feature Matrix + Predict
+  python run.py --only 1 --scrape incremental   # fast RSS scrape only
+  python run.py --stages 3,4,5           # TA -> Feature Matrix -> Predict
+"""
+
+
+def _stage_list(text: str) -> list[int]:
+    try:
+        nums = sorted({int(x) for x in text.split(",") if x.strip()})
+    except ValueError:
+        raise argparse.ArgumentTypeError("--stages expects comma-separated integers, e.g. 3,4,5")
+    bad = [n for n in nums if n not in ALL_STAGES]
+    if bad or not nums:
+        raise argparse.ArgumentTypeError(f"--stages must be within 1..5 (got: {text})")
+    return nums
+
+
+def parse_args() -> argparse.Namespace:
+    p = argparse.ArgumentParser(
+        prog="run.py",
+        description="Orchestrate the 5-stage VN30 prediction pipeline.",
+        formatter_class=argparse.RawTextHelpFormatter,
+        epilog=EXAMPLES,
+    )
+
+    sel = p.add_argument_group("stage selection (default: idempotent over all 5 stages)")
+    sel.add_argument("--only", type=int, choices=ALL_STAGES, metavar="N", help="Run only stage N (1-5).")
+    sel.add_argument("--from", dest="from_", type=int, choices=ALL_STAGES, metavar="A", help="Run from stage A onward.")
+    sel.add_argument("--to", type=int, choices=ALL_STAGES, metavar="B", help="Run up to stage B.")
+    sel.add_argument("--stages", type=_stage_list, metavar="LIST", help="Explicit set, e.g. 3,4,5.")
+    sel.add_argument("--force", action="store_true",
+                     help="Run selected stages unconditionally (ignore existing outputs;\nalso bypasses the NLP checkpoint).")
+    sel.add_argument("--skip-existing", action="store_true",
+                     help="Apply the idempotent skip even within an explicit selection.")
+    sel.add_argument("--dry-run", "--list", dest="dry_run", action="store_true",
+                     help="Print the resolved plan and exit without running anything.")
+
+    scr = p.add_argument_group("scrape (stage 1)")
+    scr.add_argument("--scrape", choices=["backfill", "incremental"], default="backfill",
+                     help="Scrape mode when stage 1 runs (default: backfill).")
+    scr.add_argument("--scrape-start", metavar="YYYY-MM-DD", help="Backfill start (default: --start).")
+    scr.add_argument("--scrape-end", metavar="YYYY-MM-DD", help="Backfill end (default: --end).")
+    scr.add_argument("--scrape-site", nargs="+", default=["all"], metavar="SITE", help="Sites to backfill (default: all).")
+
+    sh = p.add_argument_group("shared / pass-through")
+    sh.add_argument("--start", default=DEFAULT_START, metavar="YYYY-MM-DD",
+                    help=f"Window start for TA, Feature Matrix, backfill (default: {DEFAULT_START}).")
+    sh.add_argument("--end", default=DEFAULT_END, metavar="YYYY-MM-DD",
+                    help=f"Window end (default: {DEFAULT_END}).")
+    sh.add_argument("--tickers", nargs="+", metavar="TICKER", help="TA ticker subset (default: full VN30).")
+    sh.add_argument("--nlp-limit", type=int, metavar="N", help="NLP debug row limit (stage 2).")
+    sh.add_argument("--enable-topics", action="store_true",
+                    help="Enable BERTopic in NLP (stage 2); feeds the B5 topic feature.")
+    sh.add_argument("--macro-exclude-vn30", action="store_true",
+                    help="Feature Matrix: build macro features from non-VN30 articles only.")
+    sh.add_argument("--model", choices=["logistic", "tree", "xgboost"], default="tree", help="Stage 5 model (default: tree).")
+    sh.add_argument("--predict-source", choices=["auto", "local", "hf"], default="auto", help="Stage 5 data source (default: auto).")
+
+    rob = p.add_argument_group("robustness")
+    rob.add_argument("--continue-on-error", action="store_true", help="Keep going if a stage fails (default: stop).")
+    rob.add_argument("--log-file", metavar="PATH", help="Tee combined stage output to a log file.")
+
+    return p.parse_args()
+
+
+def resolve_selection(args: argparse.Namespace) -> tuple[list[int], bool]:
+    """Return (ordered stage numbers, explicit) where explicit means the user
+    named stages (so they intend to run them even if outputs already exist)."""
+    if args.only is not None:
+        return [args.only], True
+    if args.stages:
+        return list(args.stages), True
+    if args.from_ is not None or args.to is not None:
+        lo, hi = args.from_ or 1, args.to or 5
+        if lo > hi:
+            sys.exit(f"error: --from {lo} is greater than --to {hi}")
+        return list(range(lo, hi + 1)), True
+    return list(ALL_STAGES), False
+
+
+def should_run(num: int, args: argparse.Namespace, explicit: bool) -> bool:
+    if args.force:
+        return True
+    if OUTPUTS[num]():
+        # Outputs already exist: skip by default; an explicit selection still
+        # runs (the user asked for it) unless they opted into --skip-existing.
+        return explicit and not args.skip_existing
+    return True
+
+
+def unmet_deps(num: int, args: argparse.Namespace, planned: set[int]) -> list[int]:
+    """Producer stages whose outputs are absent and that won't run this pass."""
+    if num == 5 and args.predict_source != "local":
+        return []  # Stage 5 can pull the feature matrix from HuggingFace
+    return [p for p in DEPS[num] if p not in planned and not OUTPUTS[p]()]
+
+
+def _fmt_cmd(cmd: list[str]) -> str:
+    shown = ["python" if c == PY else c for c in cmd]
+    return " ".join(shlex.quote(c) for c in shown)
+
+
+def _fmt_dur(seconds: float) -> str:
+    m, s = divmod(int(seconds), 60)
+    return f"{m}m{s:02d}s" if m else f"{s}s"
+
+
+def print_plan(selection: list[int], decisions: dict[int, bool], args: argparse.Namespace) -> None:
+    print("\nPlanned pipeline:")
+    for num in selection:
+        verb = "RUN " if decisions[num] else "skip"
+        reason = "" if decisions[num] else "  (outputs present)"
+        print(f"  [{verb}] Stage {num} — {STAGE_NAMES[num]}{reason}")
+        if decisions[num]:
+            print(f"         $ {_fmt_cmd(BUILDERS[num](args))}")
+    print()
+
+
+def run_stage(num: int, args: argparse.Namespace, log_fh) -> tuple[int, float]:
+    cmd = BUILDERS[num](args)
+    bar = "=" * 70
+    print(f"\n{bar}\n  STAGE {num} — {STAGE_NAMES[num]}\n{bar}")
+    print(f"$ {_fmt_cmd(cmd)}\n", flush=True)
+
+    start = time.monotonic()
+    if log_fh is None:
+        rc = subprocess.run(cmd, cwd=PROJECT_ROOT).returncode
+    else:
+        proc = subprocess.Popen(cmd, cwd=PROJECT_ROOT, stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, text=True, bufsize=1)
+        for line in proc.stdout:
+            sys.stdout.write(line)
+            sys.stdout.flush()
+            log_fh.write(line)
+            log_fh.flush()
+        rc = proc.wait()
+    return rc, time.monotonic() - start
+
+
+def main() -> int:
+    args = parse_args()
+    selection, explicit = resolve_selection(args)
+
+    decisions = {num: should_run(num, args, explicit) for num in selection}
+    planned = {num for num, run in decisions.items() if run}
+
+    if args.dry_run:
+        print_plan(selection, decisions, args)
+        return 0
+
+    # Fail fast: a stage that will run must have its upstream inputs available.
+    for num in sorted(planned):
+        missing = unmet_deps(num, args, planned)
+        if missing:
+            names = ", ".join(f"Stage {p} ({STAGE_NAMES[p]})" for p in missing)
+            sys.exit(
+                f"error: Stage {num} ({STAGE_NAMES[num]}) needs outputs from {names}, "
+                f"which are missing and not part of this run.\n"
+                f"       Include them (e.g. --from {min(missing)}) or build them first."
+            )
+
+    if not planned:
+        print("Nothing to do — all selected stages already have outputs. Use --force to rebuild.")
+        return 0
+
+    if 2 in planned and args.force and NLP_CHECKPOINT.exists():
+        print(f"--force: removing NLP checkpoint for a full rebuild → {NLP_CHECKPOINT.name}")
+        NLP_CHECKPOINT.unlink()
+
+    if 1 in planned and args.scrape == "backfill":
+        print("WARNING: Stage 1 backfill crawls live news sites across a date range "
+              "and can take a long time. Use --scrape incremental for a quick run, "
+              "or --dry-run to preview.")
+
+    log_fh = open(args.log_file, "w", encoding="utf-8") if args.log_file else None
+    results: list[tuple[int, str, float]] = []
+    try:
+        for num in sorted(selection):
+            if not decisions[num]:
+                print(f"\n--- Stage {num} ({STAGE_NAMES[num]}): skipped (outputs present) ---")
+                results.append((num, "skip", 0.0))
+                continue
+            rc, dur = run_stage(num, args, log_fh)
+            status = "ok" if rc == 0 else "FAIL"
+            results.append((num, status, dur))
+            if rc != 0 and not args.continue_on_error:
+                print(f"\nStage {num} ({STAGE_NAMES[num]}) failed (exit {rc}). Stopping.")
+                break
+    finally:
+        if log_fh is not None:
+            log_fh.close()
+
+    print("\n" + "=" * 70 + "\n  SUMMARY\n" + "=" * 70)
+    for num, status, dur in results:
+        when = _fmt_dur(dur) if status != "skip" else "-"
+        print(f"  Stage {num:<1} {STAGE_NAMES[num]:<15} {status:<5} {when}")
+    if args.log_file:
+        print(f"\n  Log written to {args.log_file}")
+
+    failed = any(status == "FAIL" for _, status, _ in results)
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
