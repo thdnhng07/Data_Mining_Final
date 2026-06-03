@@ -6,6 +6,8 @@ lxml>=5.0.0
 python-dateutil>=2.9.0
 pandas>=2.2.0
 pyarrow>=16.0.0
+datasets>=2.19.0
+joblib>=1.4.0
 
 # --- Technical Analysis (TA_pipeline) ---
 ta
@@ -14,6 +16,10 @@ vnstock
 # --- NLP / Sentiment (NLP pipeline) ---
 torch
 transformers
+
+# --- Prediction model (Predict Pipeline) ---
+scikit-learn
+xgboost>=2.0.0
 
 # --- Web Scraper optional backend ---
 # vnstock-news is used by Web_Scrape crawlers; the pipeline falls back to
@@ -25,4 +31,3 @@ bertopic
 sentence-transformers
 umap-learn
 hdbscan
-scikit-learn
