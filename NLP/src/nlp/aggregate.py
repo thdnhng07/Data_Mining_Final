@@ -22,8 +22,14 @@ def normalize_tickers_for_aggregate(df: pd.DataFrame) -> pd.DataFrame:
     def ensure_list(x):
         if isinstance(x, list):
             return x
-        if pd.isna(x):
-            return []
+        try:
+            if pd.isna(x):
+                return []
+        except (TypeError, ValueError):
+            # pd.isna raises on array-like (e.g. numpy arrays from parquet)
+            pass
+        if hasattr(x, "tolist"):
+            return [str(v) for v in x.tolist() if v]
         if isinstance(x, str):
             return [x] if x.strip() else []
         return []
@@ -85,17 +91,14 @@ def build_ticker_sentiment(df: pd.DataFrame) -> pd.DataFrame:
     ).reset_index()
 
     if "weight" in exploded.columns:
-        weighted = (
-            exploded.groupby(["ticker", "date"])
-            .apply(
-                lambda group: (
-                    (group["score"] * group["weight"]).sum() / group["weight"].sum()
-                    if group["weight"].sum() > 0
-                    else group["score"].mean()
-                )
-            )
-            .reset_index(name="weighted_sentiment")
+        tmp = exploded[["ticker", "date", "score", "weight"]].copy()
+        tmp["sw"] = tmp["score"] * tmp["weight"]
+        agg = tmp.groupby(["ticker", "date"]).agg(
+            sw_sum=("sw", "sum"), w_sum=("weight", "sum"), score_mean=("score", "mean"),
         )
+        denom = agg["w_sum"].where(agg["w_sum"] > 0)          # 0 -> NaN (no div-by-zero warning)
+        agg["weighted_sentiment"] = (agg["sw_sum"] / denom).fillna(agg["score_mean"])
+        weighted = agg["weighted_sentiment"].reset_index()
         grouped = grouped.merge(weighted, on=["ticker", "date"], how="left")
 
     return grouped
@@ -135,17 +138,14 @@ def build_topic_daily(df: pd.DataFrame) -> pd.DataFrame:
         grouped = grouped.merge(metadata, on=["topic_id", "topic"], how="left")
 
     if "weight" in topic_df.columns:
-        weighted = (
-            topic_df.groupby(["topic_id", "topic", "date"])
-            .apply(
-                lambda group: (
-                    (group["score"] * group["weight"]).sum() / group["weight"].sum()
-                    if group["weight"].sum() > 0
-                    else group["score"].mean()
-                )
-            )
-            .reset_index(name="weighted_sentiment")
+        tmp = topic_df[["topic_id", "topic", "date", "score", "weight"]].copy()
+        tmp["sw"] = tmp["score"] * tmp["weight"]
+        agg = tmp.groupby(["topic_id", "topic", "date"]).agg(
+            sw_sum=("sw", "sum"), w_sum=("weight", "sum"), score_mean=("score", "mean"),
         )
+        denom = agg["w_sum"].where(agg["w_sum"] > 0)          # 0 -> NaN (no div-by-zero warning)
+        agg["weighted_sentiment"] = (agg["sw_sum"] / denom).fillna(agg["score_mean"])
+        weighted = agg["weighted_sentiment"].reset_index()
         grouped = grouped.merge(weighted, on=["topic_id", "topic", "date"], how="left")
 
     return grouped

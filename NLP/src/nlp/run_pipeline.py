@@ -132,6 +132,9 @@ def main(
         print(f"Loading: {CHECKPOINT_SCORED}")
         df_article = pd.read_parquet(CHECKPOINT_SCORED)
         print(f"Checkpoint shape: {df_article.shape}")
+        # Re-apply weights so config changes (e.g. RECENCY_DECAY_TAU_DAYS) take
+        # effect without a full --force re-run of the expensive scoring step.
+        df_article = add_article_weights(df_article)
     else:
         # 1. Load Stage-2 scraper outputs
         articles_df = load_articles_dataset(ARTICLES_INPUT_DIR)

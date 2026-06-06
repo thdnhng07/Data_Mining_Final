@@ -15,7 +15,7 @@ TICKER_SENTIMENT_OUTPUT = TICKER_SENTIMENT_DIR / "ticker_sentiment.parquet"
 SCRAPER_OUTPUT_DIR = PROJECT_ROOT / "data" / "output"
 ARTICLES_INPUT_DIR = SCRAPER_OUTPUT_DIR / "articles"
 ARTICLE_TICKERS_INPUT_DIR = SCRAPER_OUTPUT_DIR / "article_tickers"
-NLP_OUTPUT_DIR = DATA_DIR / "nlp"
+NLP_OUTPUT_DIR = PROJECT_ROOT / "data" / "nlp"
 ARTICLES_NLP_OUTPUT = NLP_OUTPUT_DIR / "articles_nlp.parquet"
 TICKER_DAILY_OUTPUT = NLP_OUTPUT_DIR / "ticker_daily.parquet"
 TOPIC_DAILY_OUTPUT = NLP_OUTPUT_DIR / "topic_daily.parquet"
@@ -35,7 +35,7 @@ PHOBERT_DEVICE = "cpu"
 SENTIMENT_LABELS = ["negative", "neutral", "positive"]
 
 # Weight configuration
-RECENCY_DECAY_TAU_DAYS = 3.0
+RECENCY_DECAY_TAU_DAYS = float("inf")  # no time-decay for historical feature building
 DEFAULT_SOURCE_CREDIBILITY = 1.0
 
 # Keyword extraction configuration

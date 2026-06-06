@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+import warnings
 
 import pandas as pd
 
@@ -77,6 +78,16 @@ def add_article_weights(
         if valid_publish_times.empty:
             raise ValueError("Could not derive reference_time because all publish_time values are invalid.")
         reference_time = valid_publish_times.max()
+        if not math.isinf(tau_days):
+            warnings.warn(
+                f"reference_time auto-derived as the dataset maximum ({reference_time}). "
+                "With a finite tau_days, articles near the dataset start receive lower "
+                "recency_decay than they would at decision time, introducing look-ahead "
+                "into the weights. Pass an explicit reference_time (e.g. the article's "
+                "effective date) or keep tau_days=inf for historical batch processing.",
+                UserWarning,
+                stacklevel=2,
+            )
 
     df["source_credibility"] = df["source"].apply(get_source_credibility)
     df["recency_decay"] = df["publish_time"].apply(

@@ -228,7 +228,11 @@ def build_macro_block(art: pd.DataFrame, macro_exclude_vn30: bool) -> pd.DataFra
         .rename(columns={"eff_date": "date"})
     )
 
-    # Per-bucket
+    # Per-bucket (topic_label_readable is absent when BERTopic was not run)
+    if "topic_label_readable" not in art_m.columns:
+        log.warning("topic_label_readable missing — macro bucket features will be 0.")
+        art_m = art_m.copy()
+        art_m["topic_label_readable"] = "unknown"
     art_buckets = art_m[art_m["topic_label_readable"].isin(MACRO_BUCKETS)]
     if not art_buckets.empty:
         bucket_grp = (
@@ -305,20 +309,35 @@ def build_ticker_nlp_block(art: pd.DataFrame) -> pd.DataFrame:
 
     # ── Weighted sentiment: Σ(score × w_eff) / Σ(w_eff) ─────────────────────
     art_exp["score_x_w"] = art_exp["score"] * art_exp["w_eff"]
-    w_num = art_exp.groupby(["symbol", "eff_date"])["score_x_w"].sum()
-    w_den = art_exp.groupby(["symbol", "eff_date"])["w_eff"].sum().clip(lower=1e-10)
-    sent_w = (w_num / w_den).rename("sent_weighted").reset_index()
+    w_num     = art_exp.groupby(["symbol", "eff_date"])["score_x_w"].sum()
+    w_den_raw = art_exp.groupby(["symbol", "eff_date"])["w_eff"].sum()
+    n_under   = (w_den_raw <= 1e-30).sum()
+    if n_under:
+        log.warning(
+            f"{n_under} (symbol, date) groups have underflowed weights — "
+            f"sent_weighted set to NaN (→ 0 after fill). "
+            f"Check NLP weight computation (recency_decay may be near zero)."
+        )
+    sent_w = (
+        (w_num / w_den_raw.clip(lower=1e-10))
+        .where(w_den_raw > 1e-30, np.nan)
+        .rename("sent_weighted")
+        .reset_index()
+    )
     agg = agg.merge(sent_w, on=["symbol", "eff_date"], how="left")
 
     # ── Dominant topic: topic_label_readable of the highest-weight article ────
-    dom = (
-        art_exp.sort_values("weight", ascending=True)
-               .groupby(["symbol", "eff_date"])["topic_label_readable"]
-               .last()                               # last after asc sort = highest weight
-               .rename("dominant_topic_label")
-               .reset_index()
-    )
-    agg = agg.merge(dom, on=["symbol", "eff_date"], how="left")
+    if "topic_label_readable" in art_exp.columns:
+        dom = (
+            art_exp.sort_values("weight", ascending=True)
+                   .groupby(["symbol", "eff_date"])["topic_label_readable"]
+                   .last()                               # last after asc sort = highest weight
+                   .rename("dominant_topic_label")
+                   .reset_index()
+        )
+        agg = agg.merge(dom, on=["symbol", "eff_date"], how="left")
+    else:
+        agg["dominant_topic_label"] = "none"
 
     # ── Top keyword: most frequent keyword across the day's articles ──────────
     kw_long = (
@@ -392,9 +411,15 @@ def build(args) -> pd.DataFrame:
 
     # ── 6. Target ─────────────────────────────────────────────────────────────
     log.info("Computing target_up …")
+    # Build next_close first so we can explicitly mask missing values.
+    # NaN > x evaluates to False (not NA) in pandas, so comparing directly
+    # and casting to Int8 would silently label the last row per symbol as DOWN.
+    next_close = fm.groupby("symbol", sort=False)["close"].shift(-1)
     fm["target_up"] = (
-        fm.groupby("symbol", sort=False)["close"].shift(-1) > fm["close"]
-    ).astype("Int8")   # nullable Int8: last row per symbol is NaT → dropped later
+        (next_close > fm["close"])
+        .astype("Int8")
+        .where(next_close.notna())   # last row per symbol → pd.NA → dropped later
+    )
 
     # ── 7. Metadata ───────────────────────────────────────────────────────────
     log.info("Computing has_news / days_since_news …")
@@ -456,7 +481,7 @@ def build(args) -> pd.DataFrame:
     fm["dominant_topic_label"] = (
         fm["dominant_topic_label"].fillna("none").astype("category")
     )
-    fm["top_keyword"] = fm["top_keyword"].fillna("")
+    fm["top_keyword"] = fm["top_keyword"].fillna("none")
 
     # ── 10. Drop last row per symbol (no T+1) and warm-up rows ───────────────
     log.info(
@@ -549,6 +574,12 @@ def build(args) -> pd.DataFrame:
     print(f"Date range       : {fm['date'].min().date()} → {fm['date'].max().date()}")
     print(f"has_news rate    : {fm['has_news'].mean():.3f}")
     print(f"target_up rate   : {up_rate:.3f}")
+    zero_news = sorted(
+        fm.groupby("symbol")["has_news"].max()
+          .pipe(lambda s: s[s == 0].index.tolist())
+    )
+    if zero_news:
+        print(f"Zero-news tickers: {zero_news}  (TA-only; all NLP features are 0)")
     print(f"Saved to         : {parquet_path}")
     print(f"              and  {csv_path}")
 

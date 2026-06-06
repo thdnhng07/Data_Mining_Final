@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 import pyarrow as pa
+import pyarrow.dataset as pa_ds
 import pyarrow.parquet as pq
 
 from Web_Scrape.storage.schema import (
@@ -175,8 +176,12 @@ def compact_table(output_dir: Path, table_dir: str, schema: pa.Schema) -> int:
             if not parts:
                 continue
 
-            tables = [pq.read_table(p) for p in parts]
-            combined = pa.concat_tables(tables)
+            # Read the whole partition via the dataset API rather than
+            # pa.concat_tables([pq.read_table(p) ...]): older part files may
+            # encode string columns (e.g. `source`) as plain strings while newer
+            # ones use dictionary encoding, which concat_tables refuses to merge.
+            # The dataset reader unifies these encodings transparently.
+            combined = pa_ds.dataset([str(p) for p in parts], format="parquet").to_table()
             df = combined.to_pandas()
 
             if "article_id" in df.columns:

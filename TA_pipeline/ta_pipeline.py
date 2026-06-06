@@ -77,9 +77,9 @@ examples:
     )
     parser.add_argument(
         "--output",
-        default="ohclv.csv",
+        default="ochlv.csv",
         metavar="PATH",
-        help="Output CSV file path. (default: ta_features_vn30.csv)",
+        help="Output CSV file path. (default: ochlv.csv)",
     )
 
     return parser.parse_args()
