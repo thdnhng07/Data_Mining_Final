@@ -11,6 +11,8 @@ agent_guide
 
 *.parquet
 *.csv
+*.json
+*.joblib
 
 _SCHEMA_VERSION
 
