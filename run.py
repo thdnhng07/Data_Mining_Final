@@ -73,14 +73,14 @@ OUTPUTS = {
 # ── Per-stage command builders (argv lists, cwd = project root) ────────────────
 def _cmd_scrape(args: argparse.Namespace) -> list[str]:
     if args.scrape == "incremental":
-        return [PY, "Web_Scrape/run_incremental.py",
-                "--output", "data", "--state", "data/state.db"]
+        return [PY, "-m", "Web_Scrape.run_incremental",
+                "--output", "data/output", "--state", "data/output/state.db"]
     # backfill (default): requires concrete start/end; falls back to the window.
-    return [PY, "Web_Scrape/run_backfill.py",
+    return [PY, "-m", "Web_Scrape.run_backfill",
             "--site", *args.scrape_site,
             "--start", args.scrape_start or args.start,
             "--end", args.scrape_end or args.end,
-            "--output", "data"]
+            "--output", "data/output"]
 
 
 def _cmd_nlp(args: argparse.Namespace) -> list[str]:

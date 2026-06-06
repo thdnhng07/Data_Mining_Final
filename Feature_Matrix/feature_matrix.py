@@ -411,9 +411,15 @@ def build(args) -> pd.DataFrame:
 
     # ── 6. Target ─────────────────────────────────────────────────────────────
     log.info("Computing target_up …")
+    # Build next_close first so we can explicitly mask missing values.
+    # NaN > x evaluates to False (not NA) in pandas, so comparing directly
+    # and casting to Int8 would silently label the last row per symbol as DOWN.
+    next_close = fm.groupby("symbol", sort=False)["close"].shift(-1)
     fm["target_up"] = (
-        fm.groupby("symbol", sort=False)["close"].shift(-1) > fm["close"]
-    ).astype("Int8")   # nullable Int8: last row per symbol is NaT → dropped later
+        (next_close > fm["close"])
+        .astype("Int8")
+        .where(next_close.notna())   # last row per symbol → pd.NA → dropped later
+    )
 
     # ── 7. Metadata ───────────────────────────────────────────────────────────
     log.info("Computing has_news / days_since_news …")
