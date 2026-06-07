@@ -23,7 +23,7 @@ transformers
 scikit-learn
 xgboost>=2.0.0
 
-# --- Optional: BERTopic topic modelling (requires --enable-topics) ---
+# --- Optional: BERTopic topic modelling (required for --enable-topics) ---
 bertopic
 sentence-transformers
 umap-learn

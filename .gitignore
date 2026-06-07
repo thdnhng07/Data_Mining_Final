@@ -1,6 +1,7 @@
 .build_cli_package
 .comp4040_proj
 vnstock-cli-installer.run
+.venv
 
 *.log
 __pycache__
@@ -19,3 +20,5 @@ _SCHEMA_VERSION
 __init__.py
 
 ai_documentation
+
+pipeline_explained.md
