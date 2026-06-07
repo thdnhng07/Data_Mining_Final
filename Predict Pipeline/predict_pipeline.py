@@ -48,6 +48,11 @@ except ImportError:  # pragma: no cover - handled by CLI error message.
     load_dataset = None
 
 try:
+    from huggingface_hub import hf_hub_download
+except ImportError:  # installed with datasets in normal environments.
+    hf_hub_download = None
+
+try:
     from config import (
         ABLATION_BLOCKS,
         DATASET_ID,
