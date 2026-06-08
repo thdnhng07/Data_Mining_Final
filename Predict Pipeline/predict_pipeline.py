@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -693,7 +694,8 @@ def main() -> None:
         "backtest": backtest_metrics,
     }
     save_json(output_dir / "metrics.json", metrics_payload)
-    joblib.dump(model, output_dir / f"model_{best_config.lower().replace(' ', '_').replace('+', 'plus')}.joblib")
+    config_slug = re.sub(r"[^a-z0-9]+", "_", best_config.lower()).strip("_")
+    joblib.dump(model, output_dir / f"model_{config_slug}.joblib")
 
     # ── Console output ────────────────────────────────────────────────────────
     n_cv_dates = len(cv_dates)
