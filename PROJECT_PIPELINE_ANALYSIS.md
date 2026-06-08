@@ -332,13 +332,13 @@ After pulling, the repo still has local untracked/generated files from the prior
 run:
 
 ```text
-data/predict/metrics.json
-data/predict/model_b3_plus_momentum.joblib
+data/predict_tree/metrics.json
+data/predict_tree/model_b3_plus_momentum.joblib
 PROJECT_PIPELINE_ANALYSIS.md
 ```
 
 The upstream repo removed generated prediction artifacts and ignores them now.
-Treat local `data/predict/*` as stale unless regenerated with the new Stage 5.
+Treat local `data/predict_tree/*` as stale unless regenerated with the new Stage 5.
 
 The stale local metrics reported:
 
