@@ -19,7 +19,6 @@ NLP_OUTPUT_DIR = PROJECT_ROOT / "data" / "nlp"
 ARTICLES_NLP_OUTPUT = NLP_OUTPUT_DIR / "articles_nlp.parquet"
 TICKER_DAILY_OUTPUT = NLP_OUTPUT_DIR / "ticker_daily.parquet"
 TOPIC_DAILY_OUTPUT = NLP_OUTPUT_DIR / "topic_daily.parquet"
-TOPIC_MODEL_DIR = NLP_OUTPUT_DIR / "bertopic_model"
 CHECKPOINT_SCORED = NLP_OUTPUT_DIR / "checkpoint_articles_scored.parquet"
 
 # Sentiment backend selector.
@@ -29,7 +28,7 @@ MODEL_NAME = "phobert"
 PHOBERT_MODEL_NAME = "wonrax/phobert-base-vietnamese-sentiment"
 PHOBERT_MAX_LENGTH = 256
 PHOBERT_BATCH_SIZE = 32
-PHOBERT_DEVICE = "cpu"
+PHOBERT_DEVICE = "cuda"
 
 # Canonical internal label order expected by the pipeline.
 SENTIMENT_LABELS = ["negative", "neutral", "positive"]
@@ -46,12 +45,24 @@ KEYWORD_NGRAM_MAX = 3
 # Topic modeling configuration
 TOPIC_DEFAULT_ENABLED = False
 TOPIC_TEXT_COLUMN = "text_for_topic_modeling"
-TOPIC_EMBEDDING_MODEL_NAME = "paraphrase-multilingual-MiniLM-L12-v2"
-TOPIC_LANGUAGE = "multilingual"
-TOPIC_MIN_TOPIC_SIZE = 5
-TOPIC_TOP_N_WORDS = 8
-TOPIC_NGRAM_MIN = 1
-TOPIC_NGRAM_MAX = 2
-TOPIC_MIN_DF = 2
-TOPIC_REDUCE_OUTLIERS = True
-TOPIC_LABEL_WORDS = 4
+
+# GPT topic classification configuration.
+# Set OPENAI_API_KEY in your environment before running with:
+#   python NLP/src/run_pipeline.py --enable-topics
+GPT_TOPIC_MODEL_NAME = "gpt-4.1-mini"
+GEMINI_TOPIC_MODEL_NAME = "gemini-2.0-flash"
+LLM_TOPIC_CACHE = NLP_OUTPUT_DIR / "llm_topic_cache.jsonl"
+GPT_TOPIC_TEXT_MAX_CHARS = 1800
+LLM_TOPIC_REQUEST_DELAY_SECONDS = 2.0
+GPT_TOPIC_LABELS = [
+    "banking_finance",
+    "real_estate",
+    "energy_commodities",
+    "technology_ai",
+    "business_consumer",
+    "stock_market",
+    "macro_policy",
+    "interest_rate_fx",
+    "corporate_earnings",
+    "general_news",
+]

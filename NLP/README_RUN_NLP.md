@@ -1,107 +1,115 @@
 # Run NLP Pipeline
 
-This document explains how to run the current Vietnamese NLP pipeline.
+This document explains how to run the current Stage-2 Vietnamese NLP pipeline.
 
-## Current input
-
-The Stage-2 pipeline expects scraper outputs in:
-
-- [data/output/articles](</C:/Users/HieuTM/Documents/SOPHOMORE/SPING SEM (2026)/Data Mining/Git Final Project/Data_Mining_Project/data/output/articles>)
-- [data/output/article_tickers](</C:/Users/HieuTM/Documents/SOPHOMORE/SPING SEM (2026)/Data Mining/Git Final Project/Data_Mining_Project/data/output/article_tickers>)
-
-## Current output
-
-The pipeline writes to:
-
-- [articles_nlp.parquet](</C:/Users/HieuTM/Documents/SOPHOMORE/SPING SEM (2026)/Data Mining/Git Final Project/Data_Mining_Project/data/output/nlp/articles_nlp.parquet>)
-- [ticker_daily.parquet](</C:/Users/HieuTM/Documents/SOPHOMORE/SPING SEM (2026)/Data Mining/Git Final Project/Data_Mining_Project/data/output/nlp/ticker_daily.parquet>)
-- [topic_daily.parquet](</C:/Users/HieuTM/Documents/SOPHOMORE/SPING SEM (2026)/Data Mining/Git Final Project/Data_Mining_Project/data/output/nlp/topic_daily.parquet>)
-
-## Run location
-
-Run commands from the [NLP](</C:/Users/HieuTM/Documents/SOPHOMORE/SPING SEM (2026)/Data Mining/Git Final Project/Data_Mining_Project/NLP>) folder.
-
-## Main run command
-
-### Run without BERTopic
+Run commands from the project root:
 
 ```bash
-../.comp4040_proj/Scripts/python.exe src/run_pipeline.py
+cd "/c/Users/HieuTM/Documents/SOPHOMORE/SPING SEM (2026)/Course-related Project 1/CRP/Data_Mining_Final"
+source .comp4040_proj/Scripts/activate
 ```
 
-This runs the full article sentiment + keyword + ticker aggregation pipeline.
+If your virtual environment is already active, you only need to run the Python commands below.
 
-### Run with BERTopic enabled
+## Full NLP Run
+
+### Full run with OpenAI GPT topics
 
 ```bash
-../.comp4040_proj/Scripts/python.exe src/run_pipeline.py --enable-topics
+python NLP/src/run_pipeline.py --enable-topics-gpt
 ```
 
-This adds topic modeling and saves `topic_daily.parquet`.
+This is the recommended full NLP command when you want:
 
-## Recommended debug commands
+- PhoBERT sentiment
+- keyword extraction
+- article-level weights
+- GPT topic classification
+- ticker-level daily output
+- topic-level daily output
 
-### Fast sample run without BERTopic
+`--enable-topics` is kept as a backwards-compatible alias for `--enable-topics-gpt`.
+
+### Full run without topic classification
 
 ```bash
-../.comp4040_proj/Scripts/python.exe src/run_pipeline.py --limit 100
+python NLP/src/run_pipeline.py
 ```
 
-### Fast sample run with BERTopic
+This skips GPT/Gemini topics and only produces article-level NLP plus ticker-level
+sentiment features.
+
+### Full run with Gemini topics
 
 ```bash
-../.comp4040_proj/Scripts/python.exe src/run_pipeline.py --limit 100 --enable-topics
+python NLP/src/run_pipeline.py --enable-topics-gemini
 ```
 
-### Medium sample run with BERTopic
+Use this only when you want topic classification from Gemini instead of OpenAI.
 
-```bash
-../.comp4040_proj/Scripts/python.exe src/run_pipeline.py --limit 300 --enable-topics
+## API Keys
+
+Topic classification is optional. If you enable GPT or Gemini topics, create this file:
+
+```text
+Data_Mining_Final/.env
 ```
 
-## When to use which mode
+Add the key for the provider you want to use:
 
-Use `--limit` when:
-- debugging
-- checking output schema
-- validating BERTopic quality
-- avoiding long full-dataset runs
+```text
+OPENAI_API_KEY=your_openai_api_key_here
+GEMINI_API_KEY=your_gemini_api_key_here
+```
 
-Run without `--limit` when:
-- you want the full dataset
-- the sample run already looks stable
+Only `OPENAI_API_KEY` is required for `--enable-topics-gpt`.
+Only `GEMINI_API_KEY` is required for `--enable-topics-gemini`.
 
-## What the pipeline does
+The `.env` file is ignored by Git, so API keys should not be committed.
 
-The current pipeline performs:
+## Inputs
 
-1. load Stage-2 articles
-2. load Stage-2 article tickers
-3. join by `article_id`
-4. preprocess Vietnamese text
-5. run PhoBERT sentiment
-6. compute article-level weights
-7. extract keywords
-8. optionally run BERTopic
-9. aggregate ticker-level features
-10. optionally aggregate topic-level features
-11. save parquet outputs
+The NLP pipeline reads scraper outputs from:
 
-## Output meaning
+| Path | Required | Meaning |
+|------|----------|---------|
+| `data/output/articles/**/*.parquet` | Yes | Article records from Stage 1 scraper. |
+| `data/output/article_tickers/**/*.parquet` | Yes | Mapping between articles and related VN30 tickers. |
+| `Data_Mining_Final/.env` | Only for topics | API keys for OpenAI or Gemini topic classification. |
+
+The article input is expected to contain article text, title, source, publish time,
+language, and article identifiers. The article-ticker input connects each article to
+one or more stock tickers.
+
+## Outputs
+
+The NLP pipeline writes outputs to:
+
+| Path | Created When | Meaning |
+|------|--------------|---------|
+| `data/nlp/checkpoint_articles_scored.parquet` | Always | Intermediate checkpoint after sentiment, weights, and keywords. |
+| `data/nlp/articles_nlp.parquet` | Always | Article-level NLP table. |
+| `data/nlp/ticker_daily.parquet` | Always | Daily ticker-level sentiment features. |
+| `data/nlp/topic_daily.parquet` | Only with topics | Daily topic-level sentiment features. |
+| `data/nlp/llm_topic_cache.jsonl` | Only with topics | Cache for GPT/Gemini topic calls. |
 
 ### `articles_nlp.parquet`
-Article-level enriched NLP output.
 
-Important columns:
+Main article-level output. Important columns include:
+
 - `article_id`
 - `title`
 - `source`
+- `publish_time`
 - `date`
+- `language`
 - `related_tickers`
 - `score`
 - `label`
 - `signal`
 - `confidence`
+- `source_credibility`
+- `recency_decay`
 - `weight`
 - `keywords`
 - `topic_id`
@@ -109,82 +117,113 @@ Important columns:
 - `topic_keywords`
 - `topic_label_readable`
 
-### `ticker_daily.parquet`
-Main ticker-level feature table for downstream modeling.
+Topic columns are present when topic classification is enabled.
 
-Important columns:
+### `ticker_daily.parquet`
+
+Main downstream NLP feature table for the feature matrix. Important columns include:
+
 - `ticker`
 - `date`
+- `article_count`
 - `sentiment_mean`
 - `sentiment_min`
 - `sentiment_max`
-- `article_count`
 - `negative_ratio`
+- `neutral_ratio`
 - `positive_ratio`
 - `weighted_sentiment`
 
 ### `topic_daily.parquet`
-Topic-level aggregate table from BERTopic.
 
-Important columns:
+Optional topic-level feature table. It is created only when using:
+
+```bash
+--enable-topics-gpt
+```
+
+or:
+
+```bash
+--enable-topics-gemini
+```
+
+Important columns include:
+
 - `topic_id`
 - `topic`
 - `topic_label_readable`
-- `topic_keywords`
 - `date`
 - `article_count`
 - `sentiment_mean`
 - `weighted_sentiment`
 
-## BERTopic notes
+## Resume and Rebuild
 
-BERTopic is optional and heavier than the rest of the pipeline.
-
-Use BERTopic when you want:
-- theme-level analysis
-- narrative grouping
-- topic-level daily sentiment features
-
-Current readable labels such as `banking_finance` or `real_estate` are heuristic labels built on top of BERTopic cluster words.
-
-## Common issues
-
-### 1. Missing Stage-2 inputs
-If `data/output/articles` or `data/output/article_tickers` is missing, the pipeline cannot run.
-
-### 2. BERTopic dependency errors
-If BERTopic packages are missing, install:
+Normal rerun:
 
 ```bash
-../.comp4040_proj/Scripts/pip.exe install bertopic sentence-transformers umap-learn hdbscan
+python NLP/src/run_pipeline.py --enable-topics-gpt
 ```
 
-### 3. Slow full runs
-Full runs can take a long time because:
-- PhoBERT runs on CPU
-- articles are long
-- BERTopic computes embeddings and clustering
+This reuses:
 
-Start with `--limit 100` or `--limit 300`.
+- `data/nlp/checkpoint_articles_scored.parquet`
+- `data/nlp/llm_topic_cache.jsonl`
 
-### 4. Topic labels look noisy
-This is usually improved by:
-- better preprocessing
-- larger sample size
-- BERTopic parameter tuning
-- readable label heuristics
+Use this when a previous run stopped during GPT/Gemini topic classification.
 
-## Recommended workflow
+Full rebuild:
 
-1. run `--limit 100`
-2. check article, ticker, and topic summaries
-3. run `--limit 300`
-4. if output still looks good, run full mode
+```bash
+python NLP/src/run_pipeline.py --enable-topics-gpt --force
+```
 
-## Teammate handoff
+Use `--force` only when you intentionally want to rerun preprocessing, PhoBERT sentiment,
+weights, keywords, and topics from scratch. It is slower because it does not reuse the
+checkpoint.
 
-For feature matrix work:
+## Debug Runs
 
-- use [ticker_daily.parquet](</C:/Users/HieuTM/Documents/SOPHOMORE/SPING SEM (2026)/Data Mining/Git Final Project/Data_Mining_Project/data/output/nlp/ticker_daily.parquet>) as the main NLP feature table
-- use [topic_daily.parquet](</C:/Users/HieuTM/Documents/SOPHOMORE/SPING SEM (2026)/Data Mining/Git Final Project/Data_Mining_Project/data/output/nlp/topic_daily.parquet>) as an optional extended feature table
-- use [articles_nlp.parquet](</C:/Users/HieuTM/Documents/SOPHOMORE/SPING SEM (2026)/Data Mining/Git Final Project/Data_Mining_Project/data/output/nlp/articles_nlp.parquet>) when article-level inspection is needed
+Fast run without topics:
+
+```bash
+python NLP/src/run_pipeline.py --limit 100
+```
+
+Fast run with GPT topics:
+
+```bash
+python NLP/src/run_pipeline.py --limit 100 --enable-topics-gpt
+```
+
+Fast run with Gemini topics:
+
+```bash
+python NLP/src/run_pipeline.py --limit 100 --enable-topics-gemini
+```
+
+Use `--limit` to check schema, logs, and topic quality before running the full dataset.
+
+## What the Pipeline Does
+
+The Stage-2 NLP flow is:
+
+1. Load article parquet files from `data/output/articles`.
+2. Load article-ticker parquet files from `data/output/article_tickers`.
+3. Join articles with ticker mappings by `article_id`.
+4. Preprocess Vietnamese text and create model-specific text columns.
+5. Run PhoBERT sentiment inference.
+6. Add article-level credibility and confidence weights.
+7. Extract lightweight Vietnamese keywords.
+8. Optionally classify topics with OpenAI GPT or Gemini.
+9. Aggregate article sentiment into daily ticker features.
+10. Optionally aggregate topic sentiment into daily topic features.
+11. Save parquet outputs under `data/nlp`.
+
+## Notes
+
+- PhoBERT uses GPU when `PHOBERT_DEVICE = "cuda"` and CUDA-enabled PyTorch is installed.
+- Topic classification is usually the slowest part because uncached articles require API calls.
+- GPT/Gemini topic progress is printed every 50 articles to avoid flooding the terminal.
+- If the API quota is exhausted or rate-limited, stop the run and resume later without `--force`.

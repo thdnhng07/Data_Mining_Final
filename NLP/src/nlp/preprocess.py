@@ -312,7 +312,7 @@ def build_text_for_keywords_topics(text: str, related_tickers: list[str]) -> str
 
 def build_text_for_topic_modeling(text: str, related_tickers: list[str]) -> str:
     """
-    Build a stricter text representation for BERTopic.
+    Build a stricter text representation for topic classification.
     """
     denoised = remove_keyword_noise(text)
     lowered = lowercase_text(denoised)

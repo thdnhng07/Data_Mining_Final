@@ -118,7 +118,8 @@ python run.py --force
 | `--end YYYY-MM-DD` | Window end (default: `2026-05-26`). |
 | `--tickers TICKER [TICKER ...]` | TA ticker subset (default: full VN30 basket). |
 | `--nlp-limit N` | NLP debug row limit (stage 2). |
-| `--enable-topics` | Enable BERTopic in NLP (stage 2); feeds the B5 topic feature. |
+| `--enable-topics` / `--enable-topics-gpt` | Enable OpenAI GPT topic classification in NLP (stage 2); feeds the B5 topic feature. |
+| `--enable-topics-gemini` | Enable Google Gemini topic classification in NLP (stage 2); feeds the B5 topic feature. |
 | `--macro-exclude-vn30` | Feature Matrix: build macro features from non-VN30 articles only. |
 | `--model {logistic,tree,xgboost}` | Stage 5 model (default: `tree`). |
 | `--predict-source {auto,local,hf}` | Stage 5 data source (default: `auto`). `auto` uses the local feature matrix first, then falls back to the Hugging Face mirror. |
@@ -147,6 +148,56 @@ Run `python run.py --help` at any time for the full, up-to-date option list.
 > **Note:** Stage 1 `backfill` crawls live news sites across the full `--start`/`--end`
 > date range and can take a long time. Use `--scrape incremental` for a quick run, or
 > `--dry-run` to preview the plan first.
+
+## Running the full NLP pipeline
+
+Stage 2 can be run directly from the project root. This is the recommended command
+when you want the full Vietnamese NLP output with OpenAI GPT topic classification:
+
+```bash
+python NLP/src/run_pipeline.py --enable-topics-gpt
+```
+
+To run the full NLP stage without topic classification:
+
+```bash
+python NLP/src/run_pipeline.py
+```
+
+To use Gemini topic classification instead of OpenAI:
+
+```bash
+python NLP/src/run_pipeline.py --enable-topics-gemini
+```
+
+For topic classification, create `Data_Mining_Final/.env` and add the key for the
+provider you choose:
+
+```text
+OPENAI_API_KEY=your_openai_api_key_here
+GEMINI_API_KEY=your_gemini_api_key_here
+```
+
+NLP inputs:
+
+| Input | Meaning |
+|-------|---------|
+| `data/output/articles/**/*.parquet` | Article data produced by the scraper. |
+| `data/output/article_tickers/**/*.parquet` | Article-to-ticker mappings produced by the scraper. |
+| `.env` | API keys for optional GPT/Gemini topic classification. |
+
+NLP outputs:
+
+| Output | Meaning |
+|--------|---------|
+| `data/nlp/checkpoint_articles_scored.parquet` | Checkpoint after sentiment, weights, and keywords. Used to resume without re-running PhoBERT. |
+| `data/nlp/articles_nlp.parquet` | Article-level NLP result with sentiment, keywords, weights, and optional topics. |
+| `data/nlp/ticker_daily.parquet` | Daily ticker-level sentiment features for the feature matrix. |
+| `data/nlp/topic_daily.parquet` | Daily topic-level sentiment features, only created when topic classification is enabled. |
+| `data/nlp/llm_topic_cache.jsonl` | Cache for GPT/Gemini topic results so reruns do not call the API again for classified articles. |
+
+Use `--force` only when you want to rebuild the NLP stage from scratch. A normal rerun
+without `--force` reuses the checkpoint and topic cache when available.
 
 ## Output artifacts
 

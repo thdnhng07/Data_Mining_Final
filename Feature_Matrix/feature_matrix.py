@@ -228,7 +228,7 @@ def build_macro_block(art: pd.DataFrame, macro_exclude_vn30: bool) -> pd.DataFra
         .rename(columns={"eff_date": "date"})
     )
 
-    # Per-bucket (topic_label_readable is absent when BERTopic was not run)
+    # Per-bucket (topic_label_readable is absent when GPT topics were not run)
     if "topic_label_readable" not in art_m.columns:
         log.warning("topic_label_readable missing — macro bucket features will be 0.")
         art_m = art_m.copy()

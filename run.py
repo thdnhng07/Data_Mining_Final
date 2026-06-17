@@ -89,6 +89,10 @@ def _cmd_nlp(args: argparse.Namespace) -> list[str]:
         cmd += ["--limit", str(args.nlp_limit)]
     if args.enable_topics:
         cmd += ["--enable-topics"]
+    elif args.enable_topics_gpt:
+        cmd += ["--enable-topics-gpt"]
+    elif args.enable_topics_gemini:
+        cmd += ["--enable-topics-gemini"]
     return cmd
 
 
@@ -174,8 +178,13 @@ def parse_args() -> argparse.Namespace:
                     help=f"Window end (default: {DEFAULT_END}).")
     sh.add_argument("--tickers", nargs="+", metavar="TICKER", help="TA ticker subset (default: full VN30).")
     sh.add_argument("--nlp-limit", type=int, metavar="N", help="NLP debug row limit (stage 2).")
-    sh.add_argument("--enable-topics", action="store_true",
-                    help="Enable BERTopic in NLP (stage 2); feeds the B5 topic feature.")
+    topic = sh.add_mutually_exclusive_group()
+    topic.add_argument("--enable-topics", action="store_true",
+                       help="Enable GPT topic classification in NLP (stage 2); feeds the B5 topic feature.")
+    topic.add_argument("--enable-topics-gpt", action="store_true",
+                       help="Enable topic classification with OpenAI GPT.")
+    topic.add_argument("--enable-topics-gemini", action="store_true",
+                       help="Enable topic classification with Google Gemini.")
     sh.add_argument("--macro-exclude-vn30", action="store_true",
                     help="Feature Matrix: build macro features from non-VN30 articles only.")
     sh.add_argument("--model", choices=["logistic", "tree", "xgboost"], default="tree", help="Stage 5 model (default: tree).")

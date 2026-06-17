@@ -2,6 +2,8 @@
 .comp4040_proj
 vnstock-cli-installer.run
 .venv
+.env
+data/
 
 *.log
 __pycache__

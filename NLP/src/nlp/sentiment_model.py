@@ -133,6 +133,7 @@ class PhoBertSentimentClassifier:
         self.max_length = max_length
         self.batch_size = batch_size
         self.device = self._resolve_device(device)
+        print(f"PhoBERT device: {self.device} (requested: {device})")
 
         self.tokenizer = AutoTokenizer.from_pretrained(model_name, use_fast=False)
         self.model = AutoModelForSequenceClassification.from_pretrained(model_name)

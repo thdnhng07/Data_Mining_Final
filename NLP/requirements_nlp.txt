@@ -3,6 +3,7 @@ pyarrow
 numpy
 transformers
 torch
+openai>=1.68.0
 jupyter
 sentencepiece
 pyvi 

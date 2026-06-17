@@ -234,5 +234,5 @@ ticker. Thin inference entry point — documented here, optional for offline eva
   feature-matrix design (§7 there); collinearity mainly distorts feature-importance attribution.
 - **Close-to-close only.** The overnight gap weekend news arguably drives is not separately modelled
   (no intraday bars).
-- **Off-the-shelf sentiment.** PhoBERT/BERTopic aren't tuned on returns, so NLP→target leakage is
+- **Off-the-shelf sentiment/topic labels.** PhoBERT/GPT topics aren't tuned on returns, so NLP→target leakage is
   unlikely — but whether the scores correlate with direction at all is exactly what §4.3 tests.

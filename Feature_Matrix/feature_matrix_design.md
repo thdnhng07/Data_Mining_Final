@@ -328,7 +328,7 @@ anything" *before* shipping a 40-column matrix.
 - **Mentions vs aboutness (#11).** `article_count`/`*_excl`/`*_shared` and inverse-cardinality
   weighting approximate relevance; a true per-(article,ticker) relevance score is a Stage-3 upgrade.
 - **NLP-score validity & pipeline leakage (Q-A).** Stage 3 uses off-the-shelf
-  `wonrax/phobert-base-vietnamese-sentiment` + unsupervised BERTopic — neither tuned on stock
+  `wonrax/phobert-base-vietnamese-sentiment` + GPT topic classification — neither tuned on stock
   direction — so **target leakage into the NLP outputs is unlikely**. Open assumption to verify:
   that these scores correlate with returns at all (answered by §6's ablation).
 - **Overnight gap not modeled (§2.2).** Weekend/holiday news predicts the next *close-to-close* move,

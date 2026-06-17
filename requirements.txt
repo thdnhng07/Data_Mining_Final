@@ -24,13 +24,9 @@ vnstock
 # --- NLP / Sentiment (NLP pipeline) ---
 torch
 transformers
+openai>=1.68.0
 
 # --- Prediction model (Predict Pipeline) ---
 scikit-learn
 xgboost>=2.0.0
 
-# --- Optional: BERTopic topic modelling (required for --enable-topics) ---
-bertopic
-sentence-transformers
-umap-learn
-hdbscan

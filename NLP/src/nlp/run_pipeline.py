@@ -31,12 +31,12 @@ from .load_data import (
     load_articles_dataset,
     print_basic_info,
 )
+from .llm_topics import GPTTopicConfig, LLMTopicClassifier, print_topic_summary
 from .preprocess import preprocess_news_df, print_preprocess_summary
 from .sentiment_model import (
     DummySentimentClassifier,
     PhoBertSentimentClassifier,
 )
-from .topics import BERTopicModeler, print_topic_summary
 from .weights import add_article_weights
 
 
@@ -98,11 +98,22 @@ def parse_args() -> argparse.Namespace:
         default=None,
         help="Optional number of joined article rows to process for debugging.",
     )
-    parser.add_argument(
+    topic_group = parser.add_mutually_exclusive_group()
+    topic_group.add_argument(
         "--enable-topics",
         action="store_true",
         default=TOPIC_DEFAULT_ENABLED,
-        help="Run the optional BERTopic stage and save topic_daily output.",
+        help="Run GPT topic classification and save topic_daily output.",
+    )
+    topic_group.add_argument(
+        "--enable-topics-gpt",
+        action="store_true",
+        help="Run topic classification with OpenAI GPT.",
+    )
+    topic_group.add_argument(
+        "--enable-topics-gemini",
+        action="store_true",
+        help="Run topic classification with Google Gemini.",
     )
     parser.add_argument(
         "--force",
@@ -116,12 +127,18 @@ def parse_args() -> argparse.Namespace:
 def main(
     limit: int | None = None,
     enable_topics: bool = TOPIC_DEFAULT_ENABLED,
+    topic_provider: str | None = None,
     force: bool = False,
 ) -> None:
+    if topic_provider:
+        enable_topics = True
+    resolved_topic_provider = topic_provider or "openai"
+
     print("Running Vietnamese Stage-2 NLP pipeline...")
     print(f"Articles input dir       : {ARTICLES_INPUT_DIR}")
     print(f"Article tickers input dir: {ARTICLE_TICKERS_INPUT_DIR}")
-    print(f"BERTopic enabled         : {enable_topics}")
+    print(f"Topic stage enabled      : {enable_topics}")
+    print(f"Topic provider           : {resolved_topic_provider}")
 
     ensure_output_dirs()
 
@@ -173,7 +190,7 @@ def main(
     # 6. Optional topic modeling
     df_topic_daily = None
     if enable_topics:
-        topic_modeler = BERTopicModeler()
+        topic_modeler = LLMTopicClassifier(GPTTopicConfig(provider=resolved_topic_provider))
         df_article = topic_modeler.fit_transform(df_article)
         print_topic_summary(df_article)
         df_topic_daily = build_topic_daily(df_article)
@@ -200,4 +217,14 @@ def main(
 
 if __name__ == "__main__":
     args = parse_args()
-    main(limit=args.limit, enable_topics=args.enable_topics, force=args.force)
+    topic_provider = None
+    if args.enable_topics or args.enable_topics_gpt:
+        topic_provider = "openai"
+    elif args.enable_topics_gemini:
+        topic_provider = "gemini"
+    main(
+        limit=args.limit,
+        enable_topics=bool(topic_provider),
+        topic_provider=topic_provider,
+        force=args.force,
+    )
